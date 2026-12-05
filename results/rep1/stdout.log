@@ -1,0 +1,21 @@
+Starting WSP Phase 0 Benchmark: duration=120s outage=60s+3s clients=20 reps=5 only_rep=Some(1) out=C:\Users\Aggie\Desktop\wsp-protcol\results\rep1
+[VERIFY] p1_30ms_0pct udp (quic-wsp & h3-sse) => verified=true | UDP FIFO echo verification (60 probes): median RTT=38.1ms, roundtrip loss=0.00% (expected ~0.00%)
+[VERIFY] p1_30ms_0pct tcp (wss-json) => verified=true | TCP FIFO echo verification (30 probes): median RTT=41.4ms, loss=0%
+[VERIFY] p2_100ms_1pct udp (quic-wsp & h3-sse) => verified=true | UDP FIFO echo verification (60 probes): median RTT=116.1ms, roundtrip loss=1.67% (expected ~1.99%)
+[VERIFY] p2_100ms_1pct tcp (wss-json) => verified=false | TCP FIFO echo median RTT=116.2ms, BUT kernel TCP 1% packet loss is NOT injectable in userspace on Windows (marked Inconclusive for WSS on p2)
+[BENCH 1/6] profile=p1_30ms_0pct rep=1 binding=quic-wsp (order=0) ...
+  -> passed=true wire_bytes=24202931 median_rec=315.1ms peak_rss=30.5MiB alpn=wsp-lab/0 verified=true
+[BENCH 2/6] profile=p1_30ms_0pct rep=1 binding=h3-sse (order=1) ...
+  -> passed=true wire_bytes=24425057 median_rec=289.7ms peak_rss=36.7MiB alpn=h3 verified=true
+[BENCH 3/6] profile=p1_30ms_0pct rep=1 binding=wss-json (order=2) ...
+  -> passed=true wire_bytes=24020145 median_rec=295.4ms peak_rss=42.2MiB alpn=http/1.1 verified=true
+[BENCH 4/6] profile=p2_100ms_1pct rep=1 binding=h3-sse (order=0) ...
+  -> passed=true wire_bytes=24712713 median_rec=559.5ms peak_rss=42.3MiB alpn=h3 verified=true
+[BENCH 5/6] profile=p2_100ms_1pct rep=1 binding=wss-json (order=1) ...
+  -> passed=true wire_bytes=24079819 median_rec=688.3ms peak_rss=47.4MiB alpn=http/1.1 verified=false
+[BENCH 6/6] profile=p2_100ms_1pct rep=1 binding=quic-wsp (order=2) ...
+  -> passed=true wire_bytes=24439500 median_rec=550.0ms peak_rss=45.8MiB alpn=wsp-lab/0 verified=true
+
+=== BENCHMARK COMPLETE ===
+Decision Summary: EXTENSION/RUNTIME CANDIDATE (p1 fully verified: 0/1 qualifying for >=20% wire-byte reduction, failing the BOTH-profiles requirement; p2 WSS TCP 1% loss comparison also marked INCONCLUSIVE due to Windows userspace TCP shaper limit, while UDP QUIC-WSP vs H3-SSE 1% loss was verified)
+Report written to: C:\Users\Aggie\Desktop\wsp-protcol\results\rep1/benchmark_report.json

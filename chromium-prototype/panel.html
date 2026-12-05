@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>WSP Phase 0 — DevTools Inspector</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body>
+  <div class="truth-banner">
+    Stock-Chromium MV3 Developer Prototype &amp; Local Bridge Inspector — NOT a compiled native Chromium C++ protocol handler.
+    Local HTTP/JSON bridge is excluded from Phase 0 transport benchmarks.
+  </div>
+
+  <div class="grid">
+    <section class="card full">
+      <h2>1. Local WSP Dev Bridge Connection &amp; Tenant Controls</h2>
+      <div class="row">
+        <label>Bridge URL:
+          <input id="bridgeUrl" type="text" value="http://127.0.0.1:8080" size="26" />
+        </label>
+        <label>Principal:
+          <select id="clientIdx">
+            <option value="0">client-00 (tenant-a)</option>
+            <option value="1">client-01 (tenant-a)</option>
+            <option value="10">client-10 (tenant-b)</option>
+          </select>
+        </label>
+        <button id="btnRefresh" type="button">Refresh Now</button>
+        <button id="btnTogglePoll" class="secondary" type="button">Auto-Poll: ON</button>
+        <span id="connStatus" class="pill warn">Connecting...</span>
+      </div>
+      <div class="row">
+        <label>op_id: <input id="opIdInput" type="text" value="op-mv3-demo-1" size="18" /></label>
+        <label>symbol: <input id="symbolInput" type="text" value="POS00" size="8" /></label>
+        <label>delta_qty: <input id="qtyInput" type="number" value="5" style="width:72px" /></label>
+        <button id="btnInvoke" type="button">Invoke Durable Action</button>
+        <button id="btnDupTest" class="secondary" type="button">Test Duplicate op_id Reconciliation</button>
+        <button id="btnConflictTest" class="secondary" type="button">Test Conflict (Same op_id, Diff Qty)</button>
+      </div>
+      <div class="row">
+        <button id="btnRevoke" class="danger" type="button">Revoke Principal</button>
+        <button id="btnRestore" type="button">Restore Principal</button>
+        <button id="btnAiDemo" type="button">Run Simulated AI Context + Replay</button>
+        <button id="btnBenchmarks" class="secondary" type="button">Fetch Benchmark Summary</button>
+      </div>
+      <div id="principalMeta" class="muted">Waiting for bridge response...</div>
+    </section>
+
+    <section class="card">
+      <h2>2. Shared Quotes (Rev <span id="quotesRev">-</span>)</h2>
+      <table>
+        <thead>
+          <tr><th>Symbol</th><th>Bid</th><th>Ask</th><th>Last</th><th>Seq</th></tr>
+        </thead>
+        <tbody id="quotesBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>3. Private Tenant Positions (Scoped Projection)</h2>
+      <table>
+        <thead>
+          <tr><th>Symbol</th><th>Qty</th><th>Avg</th><th>Margin</th><th>Rev</th></tr>
+        </thead>
+        <tbody id="positionsBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>4. Action Ledger / Revocation / Simulated AI Output</h2>
+      <pre id="bridgeOutput">Trigger an action, revocation, or simulated AI demo above...</pre>
+    </section>
+
+    <section class="card">
+      <h2>5. Chromium Transport Capability Inspector (Honest JS Boundary)</h2>
+      <div class="row">
+        <button id="btnProbeCaps" type="button">Inspect Capabilities</button>
+        <button id="btnProbeWt" class="secondary" type="button">Probe WebTransport (No Silent Fallback)</button>
+      </div>
+      <pre id="capsOutput">Loading capabilities...</pre>
+    </section>
+
+    <section class="card full">
+      <h2>6. In-Browser Independent JS/TS `wsp-lab/0` Binary Wire Codec &amp; Conformance Runner</h2>
+      <div class="row">
+        <label>MsgType:
+          <select id="wireMsgType">
+            <option value="1">0x01 Auth</option>
+            <option value="3" selected>0x03 Subscribe</option>
+            <option value="8">0x08 Invoke</option>
+            <option value="10">0x0A AiContextOp</option>
+            <option value="11">0x0B AiInvoke</option>
+            <option value="15">0x0F Error</option>
+          </select>
+        </label>
+        <label>StreamOpId: <input id="wireOpId" type="text" value="42" size="10" /></label>
+        <label>Extension TLV:
+          <select id="wireExtMode">
+            <option value="none">None</option>
+            <option value="grease">Optional GREASE 0x2A2A ("grease-opt") — Skipped</option>
+            <option value="required">Unknown Required 0x8042 ("req") — Must Reject</option>
+          </select>
+        </label>
+        <button id="btnEncodeDecode" type="button">Encode &amp; Decode Binary Frame</button>
+        <button id="btnRunConformance" type="button">Run In-Browser Conformance Suite</button>
+      </div>
+      <label class="muted" for="wirePayload">JSON Payload (UTF-8):</label>
+      <textarea id="wirePayload" rows="2">{"resource":"quotes","since_revision":null,"epoch":null}</textarea>
+      <pre id="wireOutput">Click "Encode &amp; Decode Binary Frame" or "Run In-Browser Conformance Suite"...</pre>
+    </section>
+  </div>
+
+  <script type="module" src="panel.js"></script>
+</body>
+</html>

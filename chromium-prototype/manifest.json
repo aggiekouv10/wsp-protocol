@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "WSP Phase 0 — MV3 Developer Prototype & Bridge Inspector",
+  "version": "0.1.0",
+  "description": "Stock-Chromium MV3 Developer Prototype & Local Bridge Inspector — NOT a compiled native Chromium C++ protocol handler.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8080/*",
+    "http://localhost:8080/*"
+  ],
+  "devtools_page": "devtools.html",
+  "action": {
+    "default_title": "WSP Phase 0 Inspector (MV3 Prototype)",
+    "default_popup": "popup.html"
+  }
+}

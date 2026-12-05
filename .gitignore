@@ -1,0 +1,8 @@
+/target
+*.db
+*.db-wal
+*.db-shm
+graphify-out/
+.graphify/
+raw/
+results/tmp/

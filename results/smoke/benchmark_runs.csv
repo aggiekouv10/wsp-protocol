@@ -1,0 +1,7 @@
+profile_id,repetition,order_index,binding,passed,impairment_verified,alpn,init_bytes,steady_bytes,recovery_bytes,total_bytes,packets_forwarded,packets_dropped,median_recovery_ms,p95_recovery_ms,max_recovery_ms,peak_rss_bytes
+p1_30ms_0pct,1,0,quic-wsp,true,true,wsp-lab/0,791271,1479212,568604,2839087,8692,0,391.713,492.266,492.266,30228480
+p1_30ms_0pct,1,1,h3-sse,true,true,h3,814004,1503256,576944,2894204,8978,0,375.462,432.992,432.992,35397632
+p1_30ms_0pct,1,2,wss-json,true,true,http/1.1,498258,1531825,390282,2420365,3976,0,287.222,332.786,332.786,39682048
+p2_100ms_1pct,1,0,h3-sse,true,true,h3,832295,1360049,702001,2894345,8755,89,824.117,1183.113,1183.113,41967616
+p2_100ms_1pct,1,1,wss-json,true,false,http/1.1,498423,1411177,456718,2366318,3350,0,668.237,709.910,709.910,45625344
+p2_100ms_1pct,1,2,quic-wsp,true,true,wsp-lab/0,813305,1351177,695802,2860284,8490,77,871.038,1191.479,1191.479,45240320

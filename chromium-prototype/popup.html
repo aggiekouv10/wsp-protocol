@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>WSP Phase 0 Popup</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body class="popup-body">
+  <div class="truth-banner">
+    Stock-Chromium MV3 Developer Prototype &amp; Local Bridge Inspector — NOT a compiled native Chromium C++ protocol handler.
+  </div>
+  <div class="popup-wrap">
+    <div class="card">
+      <h2>Local Bridge Status (http://127.0.0.1:8080)</h2>
+      <div class="row">
+        <span id="popBridge" class="pill warn">Checking...</span>
+        <span id="popWt" class="pill">WT: ?</span>
+        <span id="popWs" class="pill">WS: ?</span>
+      </div>
+      <div id="popMeta" class="muted">Querying local bridge...</div>
+    </div>
+
+    <div class="card">
+      <h2>Quick Actions (client-00 / tenant-a)</h2>
+      <div class="row">
+        <button id="popInvoke" type="button">Invoke Action</button>
+        <button id="popRevoke" class="danger" type="button">Revoke</button>
+        <button id="popRestore" type="button">Restore</button>
+        <button id="popCodecCheck" class="secondary" type="button">Wire Check</button>
+      </div>
+      <pre id="popOut">Open Chrome DevTools -&gt; "WSP Inspector" tab for full live quotes, positions, AI replay, and wire hex tooling.</pre>
+    </div>
+  </div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
