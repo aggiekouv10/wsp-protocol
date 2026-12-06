@@ -1,0 +1,377 @@
+(* ============================================================================
+ * WSP-TP Formal Symbolic Security Model (ProVerif 2.x)
+ * Covers:
+ *   1. 1-RTT Hybrid Post-Quantum Handshake (X25519 + NIST FIPS 203 ML-KEM-768)
+ *      with NIST FIPS 204 ML-DSA-65 Server Transcript Authentication.
+ *   2. 0-RTT Encrypted Session Resumption with ReplayGuard Anti-Replay.
+ *   3. ImmortalTicket (WIT2) Multi-Key KMS Rolling Rotation & Revocation across
+ *      Stateless Pods (Pod A -> Pod B) with AAD kid-binding and phase-ordered
+ *      revocation enforcement.
+ *   4. Continuous Post-Quantum Double Ratchet (PqDoubleRatchet) Forward Secrecy
+ *      and 1-Step Post-Compromise Quantum Self-Healing (phase compromise).
+ * ============================================================================ *)
+
+set ignoreTypes = false.
+set preciseActions = true.
+
+free c: channel.
+
+(* Internal serialized ReplayGuard channel modeling atomic single-use JTI/nonce cache *)
+free rg_req: channel [private].
+free rg_rsp: channel [private].
+
+(* Types *)
+type G.
+type key.
+type skey.
+type pkey.
+type kem_dk.
+type kem_ek.
+type kem_ct.
+type nonce.
+type epoch_t.
+type kid_t.
+
+const g: G.
+const tag_1rtt: bitstring.
+const tag_0rtt: bitstring.
+const tag_mldsa: bitstring.
+const tag_wit2: bitstring.
+const tag_dr_root: bitstring.
+const tag_dr_chain: bitstring.
+const tag_dr_msg: bitstring.
+
+const epoch1: epoch_t.
+const epoch2: epoch_t.
+const epoch3: epoch_t.
+const kid1: kid_t.
+const kid2: kid_t.
+const kid3: kid_t.
+
+(* ============================================================================
+ * Cryptographic Equational Theory (Dolev-Yao)
+ * ============================================================================ *)
+
+(* X25519 Diffie-Hellman *)
+fun exp(G, bitstring): G.
+equation forall x: bitstring, y: bitstring;
+  exp(exp(g, x), y) = exp(exp(g, y), x).
+
+(* NIST FIPS 203 ML-KEM-768 *)
+fun mlkem_pk(kem_dk): kem_ek.
+fun mlkem_encap(kem_ek, bitstring): kem_ct.
+fun mlkem_ss(kem_ek, bitstring): key.
+reduc forall dk: kem_dk, r: bitstring;
+  mlkem_decap(mlkem_encap(mlkem_pk(dk), r), dk) = mlkem_ss(mlkem_pk(dk), r).
+
+(* NIST FIPS 204 ML-DSA-65 *)
+fun mldsa_pk(skey): pkey.
+fun mldsa_sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, sk: skey;
+  mldsa_verify(mldsa_sign(m, sk), m, mldsa_pk(sk)) = true.
+
+(* SHA-256 Transcript Hash & HKDF-SHA256 *)
+fun h_transcript(bitstring): bitstring.
+fun hkdf(bitstring, bitstring, bitstring): key.
+
+(* Type converters for HKDF / AAD key material *)
+fun g_to_bits(G): bitstring [typeConverter].
+fun key_to_bits(key): bitstring [typeConverter].
+fun kid_to_bits(kid_t): bitstring [typeConverter].
+fun epoch_to_bits(epoch_t): bitstring [typeConverter].
+fun nonce_to_bits(nonce): bitstring [typeConverter].
+
+(* AES-256-GCM AEAD with explicit AAD *)
+fun aead_seal(key, nonce, bitstring, bitstring): bitstring.
+reduc forall k: key, n: nonce, aad: bitstring, pt: bitstring;
+  aead_open(k, n, aad, aead_seal(k, n, aad, pt)) = pt.
+
+(* ============================================================================
+ * Secret Assets & Security Events
+ * ============================================================================ *)
+
+free s_1rtt_payload: bitstring [private].
+free s_0rtt_payload: bitstring [private].
+free s_immortal_payload: bitstring [private].
+free s_dr_epoch0_msg: bitstring [private].
+free s_dr_epoch2_msg: bitstring [private].
+
+(* 1-RTT Mutual / Server Transcript Authentication Events *)
+event ClientStart1Rtt(pkey, nonce, G, kem_ek).
+event ServerAccept1Rtt(pkey, nonce, G, kem_ek, key).
+event ClientComplete1Rtt(pkey, nonce, G, kem_ek, key).
+
+(* 0-RTT Anti-Replay Injective Agreement Events *)
+event ClientSend0Rtt(nonce, key, bitstring).
+event ServerAccept0Rtt(nonce, key, bitstring).
+
+(* ImmortalTicket WIT2 KMS Rotation & Revocation Events *)
+event KmsEpochActive(kid_t, epoch_t).
+event KmsEpochRevoked(kid_t, epoch_t).
+event PodSealTicket(bitstring, kid_t, epoch_t, nonce).
+event PodAcceptTicket(bitstring, kid_t, epoch_t, nonce).
+event PodAcceptTicketPostRevoke(bitstring, kid_t, epoch_t, nonce).
+
+(* PqDoubleRatchet Compromise & Post-Compromise Healing Events *)
+event RatchetEpoch0Encrypt(bitstring).
+event RatchetEpoch1Compromised(key, key).
+event RatchetEpoch2HealedEncrypt(bitstring).
+
+(* ============================================================================
+ * Secrecy & Correspondence Queries
+ * ============================================================================ *)
+
+(* 1. Traffic & Application Payload Secrecy *)
+query attacker(s_1rtt_payload).
+query attacker(s_0rtt_payload).
+query attacker(s_immortal_payload).
+
+(* 2. Forward Secrecy & 1-Step Post-Compromise Healing across phases *)
+query attacker(s_dr_epoch0_msg).
+query attacker(s_dr_epoch2_msg).
+
+(* 3. Injective Agreement on 1-RTT ML-DSA-65 Authenticated Handshake *)
+query pkS: pkey, nc: nonce, g_c: G, ek_c: kem_ek, k_sess: key;
+  inj-event(ClientComplete1Rtt(pkS, nc, g_c, ek_c, k_sess))
+    ==> inj-event(ServerAccept1Rtt(pkS, nc, g_c, ek_c, k_sess)).
+
+(* 4. Injective 0-RTT Anti-Replay via ReplayGuard *)
+query n0: nonce, psk: key, msg: bitstring;
+  inj-event(ServerAccept0Rtt(n0, psk, msg))
+    ==> inj-event(ClientSend0Rtt(n0, psk, msg)).
+
+(* 5. ImmortalTicket WIT2 AAD kid-binding & Anti-Revocation *)
+query sid: bitstring, kid: kid_t, ep: epoch_t, n_t: nonce;
+  inj-event(PodAcceptTicket(sid, kid, ep, n_t))
+    ==> inj-event(PodSealTicket(sid, kid, ep, n_t)).
+
+query sid: bitstring, n_t: nonce;
+  event(PodAcceptTicketPostRevoke(sid, kid1, epoch1, n_t)) ==> false.
+
+query sid: bitstring, kid: kid_t, ep: epoch_t, n_t: nonce;
+  event(PodAcceptTicketPostRevoke(sid, kid, ep, n_t))
+    ==> event(KmsEpochActive(kid, ep)).
+
+(* ============================================================================
+ * Atomic ReplayGuard Process (Bounded JTI / Nonce Anti-Replay Cache)
+ * ============================================================================ *)
+
+table seen_0rtt_nonces(nonce).
+table seen_wit2_nonces(nonce).
+
+let ReplayGuardStep() =
+  in(rg_req, (kind: bitstring, n_check: nonce));
+  if kind = tag_0rtt then
+  (
+    get seen_0rtt_nonces(=n_check) in
+      out(rg_rsp, false)
+    else
+    (
+      insert seen_0rtt_nonces(n_check);
+      out(rg_rsp, true)
+    )
+  )
+  else
+  (
+    get seen_wit2_nonces(=n_check) in
+      out(rg_rsp, false)
+    else
+    (
+      insert seen_wit2_nonces(n_check);
+      out(rg_rsp, true)
+    )
+  ).
+
+let ReplayGuardService() =
+  ( !(ReplayGuardStep()) ) | ( phase 1; !(ReplayGuardStep()) ).
+
+(* ============================================================================
+ * 1-RTT + 0-RTT Handshake Processes (X25519 + ML-KEM-768 + ML-DSA-65)
+ * Both client and server derive k_1rtt and psk_0rtt from the identical
+ * pre-ticket transcript tr_hs = h_transcript((nc, gc, ekc, ns, gs, ct)),
+ * then server seals the 0-RTT ticket and signs tr_final including ticket_wire.
+ * ============================================================================ *)
+
+let Client1RttAnd0Rtt(pkS: pkey) =
+  (* --- 1-RTT Hybrid PQ Handshake --- *)
+  new nc: nonce;
+  new xc: bitstring;
+  new dkc: kem_dk;
+  let gc = exp(g, xc) in
+  let ekc = mlkem_pk(dkc) in
+  event ClientStart1Rtt(pkS, nc, gc, ekc);
+  out(c, (nc, gc, ekc));
+
+  in(c, (ns: nonce, gs: G, ct: kem_ct, n_tkt: nonce, ticket_ct: bitstring, sig: bitstring));
+  let ticket_wire = (n_tkt, ticket_ct) in
+  let tr_final = h_transcript((nc, gc, ekc, ns, gs, ct, ticket_wire)) in
+  if mldsa_verify(sig, (tag_mldsa, tr_final), pkS) = true then
+  let tr_hs = h_transcript((nc, gc, ekc, ns, gs, ct)) in
+  let x_ss = exp(gs, xc) in
+  let kem_ss = mlkem_decap(ct, dkc) in
+  let k_1rtt = hkdf(tr_hs, (g_to_bits(x_ss), key_to_bits(kem_ss)), tag_1rtt) in
+  let psk_0rtt = hkdf(tr_hs, key_to_bits(k_1rtt), tag_0rtt) in
+  event ClientComplete1Rtt(pkS, nc, gc, ekc, k_1rtt);
+
+  (* Send confidential 1-RTT application payload *)
+  new n_app: nonce;
+  out(c, (n_app, aead_seal(k_1rtt, n_app, tr_final, s_1rtt_payload)));
+
+  (* --- 0-RTT Encrypted Session Resumption --- *)
+  new n0: nonce;
+  let ct_0rtt = aead_seal(psk_0rtt, n0, ticket_wire, s_0rtt_payload) in
+  event ClientSend0Rtt(n0, psk_0rtt, s_0rtt_payload);
+  out(c, (n_tkt, ticket_ct, n0, ct_0rtt)).
+
+let Server1RttAnd0Rtt(skS: skey, k_ticket_master: key) =
+  let pkS = mldsa_pk(skS) in
+  in(c, (nc: nonce, gc: G, ekc: kem_ek));
+  new ns: nonce;
+  new xs: bitstring;
+  new r_kem: bitstring;
+  let gs = exp(g, xs) in
+  let ct = mlkem_encap(ekc, r_kem) in
+  let kem_ss = mlkem_ss(ekc, r_kem) in
+  let x_ss = exp(gc, xs) in
+
+  (* Shared pre-ticket handshake transcript used identically by Client and Server *)
+  let tr_hs = h_transcript((nc, gc, ekc, ns, gs, ct)) in
+  let k_1rtt = hkdf(tr_hs, (g_to_bits(x_ss), key_to_bits(kem_ss)), tag_1rtt) in
+  let psk_0rtt = hkdf(tr_hs, key_to_bits(k_1rtt), tag_0rtt) in
+
+  (* Seal opaque 0-RTT ResumptionTicket under server rotating ticket key *)
+  new n_tkt: nonce;
+  new tkt_id: bitstring;
+  let ticket_ct = aead_seal(k_ticket_master, n_tkt, tag_0rtt, (tkt_id, key_to_bits(psk_0rtt))) in
+  let ticket_wire = (n_tkt, ticket_ct) in
+
+  (* Sign full transcript including sealed ticket *)
+  let tr_final = h_transcript((nc, gc, ekc, ns, gs, ct, ticket_wire)) in
+  let sig = mldsa_sign((tag_mldsa, tr_final), skS) in
+  event ServerAccept1Rtt(pkS, nc, gc, ekc, k_1rtt);
+  out(c, (ns, gs, ct, n_tkt, ticket_ct, sig));
+
+  (* Handle 0-RTT early data with ReplayGuard *)
+  in(c, (rx_n_tkt: nonce, rx_ticket_ct: bitstring, n0: nonce, ct_0rtt: bitstring));
+  let rx_ticket_wire = (rx_n_tkt, rx_ticket_ct) in
+  let (rx_tkt_id: bitstring, key_to_bits(psk_unsealed: key)) =
+    aead_open(k_ticket_master, rx_n_tkt, tag_0rtt, rx_ticket_ct) in
+  out(rg_req, (tag_0rtt, n0));
+  in(rg_rsp, ok_fresh: bool);
+  if ok_fresh = true then
+  let early_pt = aead_open(psk_unsealed, n0, rx_ticket_wire, ct_0rtt) in
+  event ServerAccept0Rtt(n0, psk_unsealed, early_pt).
+
+(* ============================================================================
+ * ImmortalTicket (WIT2) KMS Rolling Rotation & Revocation across Pod A / Pod B
+ * Phase 0: Pre-revocation grace window (kid1 active, rotating to kid2).
+ * Phase 1: Post-revocation (revoke_before_epoch(epoch2) executed -> k_kms1
+ *          zeroized/removed from Pod B keyring; only kid2 accepted).
+ * ============================================================================ *)
+
+let ImmortalKmsMesh(sid: bitstring, k_kms1: key, k_kms2: key) =
+  (* Phase 0: Pod A issues WIT2(kid1, n_w1, ct1) *)
+  event KmsEpochActive(kid1, epoch1);
+  new n_w1: nonce;
+  let aad1 = (tag_wit2, kid_to_bits(kid1)) in
+  let ct1 = aead_seal(k_kms1, n_w1, aad1, (sid, epoch_to_bits(epoch1), s_immortal_payload)) in
+  event PodSealTicket(sid, kid1, epoch1, n_w1);
+  out(c, (kid1, n_w1, ct1));
+
+  (* KMS rotates active key to kid2 / epoch2 while kid1 remains in grace window *)
+  event KmsEpochActive(kid2, epoch2);
+  (
+    (* Pod B pre-revocation grace-window resumption accepts kid1 and upgrades to kid2 *)
+    in(c, (rx_kid: kid_t, rx_n: nonce, rx_ct: bitstring));
+    if rx_kid = kid1 then
+    out(rg_req, (tag_wit2, rx_n));
+    in(rg_rsp, fresh_w: bool);
+    if fresh_w = true then
+    let (=sid, =epoch_to_bits(epoch1), payload: bitstring) =
+      aead_open(k_kms1, rx_n, (tag_wit2, kid_to_bits(kid1)), rx_ct) in
+    event PodAcceptTicket(sid, kid1, epoch1, rx_n);
+    new n_w2: nonce;
+    let ct2 = aead_seal(k_kms2, n_w2, (tag_wit2, kid_to_bits(kid2)), (sid, epoch_to_bits(epoch2), payload)) in
+    event PodSealTicket(sid, kid2, epoch2, n_w2);
+    out(c, (kid2, n_w2, ct2))
+  );
+
+  (* Phase 1: KMS executes revoke_before_epoch(epoch2); k_kms1 is zeroized & evicted *)
+  phase 1;
+  event KmsEpochRevoked(kid1, epoch1);
+  in(c, (post_kid: kid_t, post_n: nonce, post_ct: bitstring));
+  if post_kid = kid2 then
+  out(rg_req, (tag_wit2, post_n));
+  in(rg_rsp, fresh_post: bool);
+  if fresh_post = true then
+  let (=sid, =epoch_to_bits(epoch2), post_payload: bitstring) =
+    aead_open(k_kms2, post_n, (tag_wit2, kid_to_bits(kid2)), post_ct) in
+  event PodAcceptTicket(sid, kid2, epoch2, post_n);
+  event PodAcceptTicketPostRevoke(sid, kid2, epoch2, post_n).
+
+(* ============================================================================
+ * PqDoubleRatchet: Multi-Epoch Forward Secrecy & 1-Step PQ Healing
+ * ============================================================================ *)
+
+let PqDoubleRatchetSession() =
+  (* Epoch 0: encrypt s_dr_epoch0_msg and discard Epoch 0 chain keys *)
+  new rk0: key;
+  new ck_a0: key;
+  new n_e0: nonce;
+  let k_msg0 = hkdf(key_to_bits(ck_a0), tag_dr_msg, tag_dr_msg) in
+  let ck_a1 = hkdf(key_to_bits(ck_a0), tag_dr_chain, tag_dr_chain) in
+  event RatchetEpoch0Encrypt(s_dr_epoch0_msg);
+  out(c, aead_seal(k_msg0, n_e0, epoch_to_bits(epoch1), s_dr_epoch0_msg));
+
+  (* Advance to Epoch 1 symmetric state (old k_msg0 & ck_a0 zeroized) *)
+  new x_a1: bitstring;
+  new x_b1: bitstring;
+  new dk_b1: kem_dk;
+  new r_b1: bitstring;
+  let rk1 = hkdf(key_to_bits(rk0), (g_to_bits(exp(exp(g, x_b1), x_a1)), key_to_bits(mlkem_ss(mlkem_pk(dk_b1), r_b1))), tag_dr_root) in
+  let ck_s1 = hkdf(key_to_bits(rk1), tag_dr_chain, tag_dr_chain) in
+
+  (* Phase 1: Active adversary steals Epoch 1 symmetric RAM (rk1, ck_s1) *)
+  phase 1;
+  event RatchetEpoch1Compromised(rk1, ck_s1);
+  out(c, (rk1, ck_s1));
+
+  (* Phase 2: Fresh Hybrid X25519 + ML-KEM-768 Asymmetric PQ Ratchet Step heals session! *)
+  phase 2;
+  new x_a2: bitstring;
+  new x_b2: bitstring;
+  new dk_b2: kem_dk;
+  new r_b2: bitstring;
+  let ga2 = exp(g, x_a2) in
+  let gb2 = exp(g, x_b2) in
+  let ek_b2 = mlkem_pk(dk_b2) in
+  let ct_b2 = mlkem_encap(ek_b2, r_b2) in
+  out(c, (ga2, gb2, ek_b2, ct_b2));
+
+  let x_ss2 = exp(gb2, x_a2) in
+  let kem_ss2 = mlkem_decap(ct_b2, dk_b2) in
+  let rk2 = hkdf(key_to_bits(rk1), (g_to_bits(x_ss2), key_to_bits(kem_ss2)), tag_dr_root) in
+  let k_msg2 = hkdf(key_to_bits(rk2), tag_dr_msg, tag_dr_msg) in
+  new n_e2: nonce;
+  event RatchetEpoch2HealedEncrypt(s_dr_epoch2_msg);
+  out(c, aead_seal(k_msg2, n_e2, epoch_to_bits(epoch3), s_dr_epoch2_msg)).
+
+(* ============================================================================
+ * Main Process Composition
+ * ============================================================================ *)
+
+process
+  new skS: skey;
+  let pkS = mldsa_pk(skS) in
+  out(c, pkS);
+  new k_ticket_master: key;
+  new k_kms1: key;
+  new k_kms2: key;
+  new sid_imm: bitstring;
+  (
+    ReplayGuardService()
+  | !(Client1RttAnd0Rtt(pkS))
+  | !(Server1RttAnd0Rtt(skS, k_ticket_master))
+  | ImmortalKmsMesh(sid_imm, k_kms1, k_kms2)
+  | PqDoubleRatchetSession()
+  )

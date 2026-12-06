@@ -17,7 +17,7 @@ env:
 
 jobs:
   rust-and-c-abi:
-    name: Rust Crates & 24-Symbol C-ABI (${{ matrix.os }})
+    name: Rust Crates & 32-Symbol C-ABI (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -46,6 +46,11 @@ jobs:
         with:
           components: clippy, rustfmt
 
+      - name: Setup Python 3.12 for C-ABI verification
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Cache Cargo registry and target
         uses: Swatinem/rust-cache@v2
 
@@ -62,6 +67,10 @@ jobs:
             --all-targets \
             -- -D warnings
 
+      - name: Workspace Clippy (-D warnings) across all targets
+        shell: bash
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
       - name: Test all 6 standalone crates
         shell: bash
         run: |
@@ -73,20 +82,22 @@ jobs:
             -p wsp-scheduler \
             -p wsp-transport
 
-      - name: Test root crate library & core protocol suites
+      - name: Test root crate library, formal model checker, KMS chaos & core protocol suites
         shell: bash
         run: |
           cargo test --lib
-          cargo test --test core_v1_tests --test post_quantum_tests --test ffi_live_quic_test --test ffi_wsp_tp_test
+          cargo test --test core_v1_tests --test post_quantum_tests --test ffi_live_quic_test --test ffi_wsp_tp_test --test formal_model_checker --test kms_chaos_and_stress_proof
 
       - name: Build release native C-ABI shared library
         shell: bash
         run: cargo build --release --lib
 
-      - name: Verify all 24 C-ABI symbols & ABI constants (${{ matrix.lib_name }})
+      - name: Verify all 32 C-ABI v1.3 symbols & ABI constants (${{ matrix.lib_name }})
         shell: bash
         run: |
-          python3 - <<'PY' || python - <<'PY'
+          set -euo pipefail
+          PY_BIN="$(command -v python3 || command -v python)"
+          "$PY_BIN" - <<'PY'
           import ctypes
           import os
           import sys
@@ -121,9 +132,17 @@ jobs:
               "wsp_tp_client_diagnostics",
               "wsp_tp_client_echo",
               "wsp_tp_client_close",
+              "wsp_supercodec_encode",
+              "wsp_supercodec_decode",
+              "wsp_privacy_quantize_len",
+              "wsp_privacy_pad_frame",
+              "wsp_privacy_unpad_frame",
+              "wsp_ai_encode_token",
+              "wsp_ai_decode_token",
+              "wsp_pq_ratchet_self_test",
           ]
 
-          assert len(expected_symbols) == 24
+          assert len(expected_symbols) == 32
           missing = [sym for sym in expected_symbols if not hasattr(lib, sym)]
           assert not missing, f"Missing C-ABI symbols: {missing}"
 
@@ -135,12 +154,28 @@ jobs:
           caps = lib.wsp_abi_capabilities()
           pq_ok = lib.wsp_pq_selfcheck()
 
-          assert abi_ver == 0x00010002, f"Unexpected ABI version: {hex(abi_ver)}"
-          assert caps == 0x1F, f"Unexpected capabilities bitmask: {hex(caps)}"
+          assert abi_ver == 0x00010003, f"Unexpected ABI version: {hex(abi_ver)}"
+          assert caps == 0x3F, f"Unexpected capabilities bitmask: {hex(caps)}"
           assert pq_ok == 1, f"ML-DSA-65 PQ selfcheck failed: {pq_ok}"
 
-          print(f"[PASS] Verified 24/24 C-ABI symbols in {lib_path} (ABI={hex(abi_ver)}, caps={hex(caps)}, pq_selfcheck={pq_ok})")
+          print(f"[PASS] Verified 32/32 C-ABI v1.3 symbols in {lib_path} (ABI={hex(abi_ver)}, caps={hex(caps)}, pq_selfcheck={pq_ok})")
           PY
+
+      - name: Compile & run C99 smoke test (sdk/c/example.c)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ runner.os }}" != "Windows" ]; then
+            cc -std=c99 -Wall -Wextra -Werror sdk/c/example.c -I sdk/c -L target/release -lwsp -Wl,-rpath,"$(pwd)/target/release" -o /tmp/wsp_c_example
+            /tmp/wsp_c_example
+            rm -f /tmp/wsp_c_example
+          elif command -v gcc >/dev/null 2>&1; then
+            gcc -std=c99 -Wall -Wextra -Werror sdk/c/example.c -I sdk/c -L target/release -lwsp -o /tmp/wsp_c_example.exe
+            PATH="$(pwd)/target/release:$PATH" /tmp/wsp_c_example.exe
+            rm -f /tmp/wsp_c_example.exe
+          else
+            echo "[INFO] Skipping C99 gcc smoke test on Windows bash runner (MSVC C++20 job exercises native C-ABI linkage)"
+          fi
 
       - name: Upload native C-ABI library artifact
         uses: actions/upload-artifact@v4
@@ -176,9 +211,13 @@ jobs:
           name: wsp-native-${{ matrix.artifact_suffix }}
           path: target/release
 
-      - name: Run Python SDK conformance suite
+      - name: Run Python SDK conformance & ABI v1.3 live suites
         shell: bash
-        run: python sdk/python/test_sdk.py
+        run: |
+          set -euo pipefail
+          python sdk/python/test_sdk.py
+          python sdk/python/test_live_wsp_tp.py
+          python sdk/python/test_hyper_frontier_abi.py
 
   sdk-node-ts-and-browser:
     name: Node/TS SDK & Browser UI Checks (${{ matrix.os }})
@@ -206,10 +245,14 @@ jobs:
         shell: bash
         run: node helium-browser/scripts/minify-ui.mjs --dry-run
 
+      - name: Run browser unit & fallback route tests (test-browser.mjs)
+        shell: bash
+        run: node helium-browser/test-browser.mjs
+
       - name: Verify Node syntax on all browser JS files
         shell: bash
         run: |
-          for f in helium-browser/*.js helium-browser/ui/*.js; do
+          for f in helium-browser/*.js helium-browser/ui/*.js helium-browser/test-browser.mjs; do
             echo "Checking $f"
             node --check "$f"
           done
@@ -227,11 +270,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
+          cache: false
 
-      - name: Run Go SDK test suite
+      - name: Run Go SDK test suite & vet
         shell: bash
         working-directory: sdk/go
-        run: go test -v -count=1 ./...
+        run: |
+          go test -v -count=1 ./...
+          go vet ./...
 
   sdk-cpp:
     name: C++20 SDK (${{ matrix.os }})
@@ -310,7 +356,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "22"

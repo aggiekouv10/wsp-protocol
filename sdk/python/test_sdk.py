@@ -65,7 +65,7 @@ def main() -> int:
         ver = codec.abi_version()
         assert ver == WSP_ABI_VERSION, f"expected 0x{WSP_ABI_VERSION:08x}, got 0x{ver:08x}"
 
-    check("wsp_abi_version() == 0x00010002", test_abi_version)
+    check("wsp_abi_version() == 0x00010003", test_abi_version)
 
     # 2. Frame v1 encode/decode round-trip
     def test_frame_v1() -> None:

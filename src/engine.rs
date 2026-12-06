@@ -1677,6 +1677,7 @@ impl WspEngine {
 
     /// Authenticate a `SessionResumeReq` (via session resume token or fresh capability token)
     /// and re-establish all requested resource cursors atomically.
+    #[allow(clippy::type_complexity)]
     pub fn session_resume(
         &self,
         req: &SessionResumeReq,

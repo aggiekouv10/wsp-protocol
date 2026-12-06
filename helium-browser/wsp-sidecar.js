@@ -558,6 +558,14 @@ class WspSidecarManager {
       '/api/contention': [
         path.join(this.repoRoot, 'results', 'contention', 'benchmark_report.json'),
       ],
+      '/api/formal-verification': [
+        path.join(this.repoRoot, 'results', 'formal_verification_report.json'),
+        path.join(this.resourcesPath, 'formal_verification_report.json'),
+      ],
+      '/api/kms-chaos-stress': [
+        path.join(this.repoRoot, 'results', 'kms_chaos_stress_report.json'),
+        path.join(this.resourcesPath, 'kms_chaos_stress_report.json'),
+      ],
     };
 
     const files = map[cleanPath];

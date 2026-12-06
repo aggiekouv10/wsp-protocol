@@ -656,8 +656,10 @@ async fn test_frontier_million_fuzz_throughput_contention_and_chaos() {
     let t_chaos = Instant::now();
     let storage = Storage::open_in_memory().unwrap();
     let chaos_auth = AuthManager::new_phase0_fixture();
-    let mut chaos_limits = Limits::default();
-    chaos_limits.batch_deadline_ms = 5;
+    let chaos_limits = Limits {
+        batch_deadline_ms: 5,
+        ..Default::default()
+    };
     let engine = WspEngine::new(storage, chaos_auth.clone(), chaos_limits.clone(), "chaos-v1");
     let tls = LabTlsMaterial::generate();
 

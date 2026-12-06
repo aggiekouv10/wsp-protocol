@@ -10,7 +10,7 @@
 [![Verified](https://img.shields.io/badge/Verified%20Checks-1.276%20Trillion%20(0%20Failures)-8b5cf6?style=flat-square)](#reproducible-benchmarks--empirical-proofs)
 [![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-f59e0b?style=flat-square)](LICENSE)
 
-[**Executive Pitch Deck (HTML)**](pitch-deck/WSP_AI_IDE_PROPOSAL.html) · [**Vector Proposal (PDF)**](pitch-deck/WSP_AI_IDE_PROPOSAL.pdf) · [**Auditor's Handbook**](AUDIT_GUIDE.md) · [**60-Second Deployment Guide**](docs/MASS_ADOPTION_ARCHITECTURE.md) · [**Security Policy**](SECURITY.md)
+[**Executive Pitch Deck (HTML)**](pitch-deck/WSP_AI_IDE_PROPOSAL.html) · [**Vector Proposal (PDF)**](pitch-deck/WSP_AI_IDE_PROPOSAL.pdf) · [**Formal & KMS Architecture**](docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md) · [**Auditor's Handbook**](AUDIT_GUIDE.md) · [**60-Second Deployment Guide**](docs/MASS_ADOPTION_ARCHITECTURE.md) · [**Security Policy**](SECURITY.md)
 
 </div>
 
@@ -50,7 +50,7 @@ flowchart LR
         Wire --> Oracle["PredictiveMultipathBlackoutOracle\n(2-State HMM Make-Before-Break)"]
         Oracle -->|Primary / Backup| UDP["Native WSP-TP UDP"]
         Oracle -->|Firewall Fallback| PQTCP["Zero-Downgrade PQ-Encrypted TCP\n(X25519 + ML-KEM-768 + AES-256-GCM)"]
-        UDP --> Exit["Edge Pod A / Stateless Pod B Failover\n(96B AEAD ImmortalTicket)"]
+        UDP --> Exit["Edge Pod A / Stateless Pod B Failover\n(100B WIT2 AEAD Ticket + KMS KeyRing)"]
         PQTCP --> Exit
     end
 ```
@@ -66,20 +66,23 @@ All metrics below are **live measured values** reproduced directly from committe
 
 | Benchmark Scenario | `WSP-TP` (Measured) | `quinn` QUIC v1 / `h3` SSE | Verified Improvement |
 |---|---:|---:|---|
-| **Fair Matched `IW = 10` (`12,000 B`) — Clean 30 ms WAN (0% loss)** | **155.7 ms** wall · **52.7 ms** p99 | 205.8 ms wall · 205.6 ms p99 | **1.32× faster wall · 3.90× lower p99** |
-| **Fair Matched `IW = 10` (`12,000 B`) — Lossy 100 ms WAN (3% burst)** | **596.0 ms** wall · **351.8 ms** p99 | 2,876.0 ms wall · 2,875.8 ms p99 | **4.83× faster wall · 8.18× lower p99** |
-| **Lossy WAN Bulk (1% / 3% / 5% burst, 100 ms RTT)** | Proactive Cauchy GF(256) FEC | Pure ARQ Retransmit | **3.27× – 4.27× lower p99 tail latency** |
-| **Live 250-Token AI Stream (Clean 30 ms WAN)** | Binary `AiTokenFrame` | Real `quinn + h3` SSE JSON | **3.94× faster · 90.5% fewer wire bytes** |
-| **Live 250-Token AI Stream (3% Burst-Loss 100 ms WAN)** | Binary `AiTokenFrame` + FEC | Real `quinn + h3` SSE JSON | **4.04× faster · 85.4% fewer wire bytes** |
+| **Fair Matched `IW = 10` (`12,000 B`) — Clean 30 ms WAN (0% loss)** | **155.5 ms** wall · **62.4 ms** p99 | 248.4 ms wall · 248.2 ms p99 | **1.60× faster wall · 3.98× lower p99** |
+| **Fair Matched `IW = 10` (`12,000 B`) — Lossy 100 ms WAN (3% burst)** | **497.9 ms** wall · **247.7 ms** p99 | 2,640.7 ms wall · 2,640.6 ms p99 | **5.30× faster wall · 10.66× lower p99** |
+| **Lossy WAN Bulk (1% / 3% / 5% burst, 100 ms RTT)** | Proactive Cauchy GF(256) FEC | Pure ARQ Retransmit | **3.25× – 4.22× lower p99 tail latency** |
+| **Live 250-Token AI Stream (Clean 30 ms WAN)** | Binary `AiTokenFrame` | Real `quinn + h3` SSE JSON | **3.68× faster · 90.5% fewer wire bytes** |
+| **Live 250-Token AI Stream (3% Burst-Loss 100 ms WAN)** | Binary `AiTokenFrame` + FEC | Real `quinn + h3` SSE JSON | **3.77× faster · 85.4% fewer wire bytes** |
 | **8-Flow Competing Bottleneck Fairness (100 Mbps, 30 ms)** | **`GDVC`: JFI = `0.9996`** (`96.6%` util) | BBR `0.4838` · CUBIC `0.9093` | **Near-ideal multi-flow fairness** |
 
-### 2. Zero-Drop Connection Immortality & Universal HTTP Replacement (Google-Grade Chaos)
-*Source: [`results/google_chaos_report.json`](results/google_chaos_report.json) & [`docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md`](docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md)*
+### 2. Zero-Drop Connection Immortality, KMS Rotation & Formal Verification
+*Sources: [`results/google_chaos_report.json`](results/google_chaos_report.json), [`results/kms_chaos_stress_report.json`](results/kms_chaos_stress_report.json), [`results/formal_verification_report.json`](results/formal_verification_report.json) & [`docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md`](docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md)*
 
-| Google-Grade Chaos / Conformance Experiment | Live Measured Outcome |
+| Chaos / KMS / Formal Verification Experiment | Live Measured Outcome |
 |---|---|
-| **Hard-Cut Mid-Stream Failover** (sever primary UDP socket at req `#20/50`) | **`50 / 50` exact** · **`0` dropped connections** · **`0.2 ms` failover** · PQ-encrypted on all paths |
-| **Live Server Pod Crash** (kill Pod A mid-session → Pod B stateless resume) | **`10 + 10` exact** · **`0` dropped** · **`96 B` AEAD `ImmortalTicket`** · **`1.3 ms` cross-pod failover** |
+| **Hard-Cut Mid-Stream Failover** (sever primary UDP socket at req `#20/50`) | **`50 / 50` exact** · **`0` dropped connections** · **`601.3 ms` failover** · PQ-encrypted on all paths |
+| **Live Server Pod Crash** (kill Pod A mid-session → Pod B stateless resume) | **`10 + 10` exact** · **`0` dropped** · **`100 B` `WIT2` AEAD `ImmortalTicket`** · **`2.0 ms` cross-pod failover** |
+| **KMS Multi-Key Rolling Rotation (`kid 1→2→3`)** (`5%` burst loss, `25%` reorder, `20%` dup) | **`33 / 33` exact** · **`0` drops** · **`0` double-execs** · `kid=1→3` upgrade · **`6 / 6` post-revoke attacks rejected** |
+| **32-Agent Swarm Preemption & Fault Fuzz** (`32` concurrent agents, `64 KiB` bulk + `CancelEpoch`) | **`0` HoL stalls** · **`96` stale FIM purged** (`0` leaks) · **`JFI = 1.0000`** · `6,000` fuzz checks (**`0` panics**) |
+| **Executable BFS Formal Model Checker** ($\mathcal{I}_{\text{WSP-TP}}$, Eq. 20 + ProVerif/Tamarin specs) | **`200,000` states** (`2,080,700` transitions, depth `13`) · **`0` counterexamples** · **`6 / 6` mutants caught** (`304.6 ms`) |
 | **7-Pathology Network Torture** (Clean, 35% Reorder, 30% Dup Storm, Asym 10/80 ms, 10% Loss, 500 ms Blackout, Live NAT Rebind) | **`7 / 7` PASSED** *(caught & fixed a real stale re-echo duplication-storm race)* |
 | **Universal HTTP Conformance** (HTML+ETag, REST JSON, 64 KiB Binary, SSE, gRPC, WebSocket 101, Range 206, CORS) | **`8 / 8` lossless** · **`91.20%` wire savings vs HTTP/1.1** · **`5 / 5` smuggling & CRLF attacks rejected** |
 | **250,000 Adversarial Torture Inputs** (1-bit ticket forgery, replay, expiry, HTTP decompression bombs) | **`0` panics · `0` forgeries accepted · `0` OOMs** |
@@ -96,7 +99,7 @@ All metrics below are **live measured values** reproduced directly from committe
 | **AI IDEs** | `ContextMerkleDeltaCodec` (Gear CDC + KV-Block Cache) | **`98.00%` wire reduction** (`1.03 MB → 20.6 KB`, `92.2%` KV-block hit rate) across 20-turn 32 KiB coding loop |
 | **AI IDEs** | `SpeculativeFimEngine` (12B Lane-0 `CancelEpoch`) | Eliminates **`92.95%`** of wasted stale autocomplete bandwidth vs HTTP/2 `RST_STREAM` (`< 1 ms` preemption) |
 | **AI IDEs** | `ZipfBpeRansCodec` (Zipf-Rank + 32-Bit rANS) | **`0.84 B/token` (`6.72 bits/tok`)** — **`98.69%` smaller** than HTTP/3+SSE, **`91.59%` smaller** than Protobuf UTF-8 |
-| **Multi-Agent** | `UnifiedAgentMux` (16 Agents on 1 PQ Connection) | **`0` HoL stalls**, **`JFI = 1.0000`**, **`97.63%` wire savings**, **`306.82M` tok/s** batch encode (`3.3 ns/tok`), **`0.373 ms`** 0-RTT resume |
+| **Multi-Agent** | `UnifiedAgentMux` (16 Agents on 1 PQ Connection) | **`0` HoL stalls**, **`JFI = 1.0000`**, **`97.63%` wire savings**, **`238.33M` tok/s** batch encode (`4.2 ns/tok`), **`0.370 ms`** 0-RTT resume |
 | **Channel Limit** | `ProtocolParetoFrontier` ($C_{\text{BEC}} = B(1-p)$) | Sustains **`89.05%`** of Shannon BEC capacity at 5% burst loss (vs QUIC v1 `29.26%`, TCP CUBIC `12.00%`) |
 
 ---
@@ -119,7 +122,7 @@ wsp tunnel --listen 127.0.0.1:9000 --remote <host>:4430 --tcp-fallback <host>:44
 wsp ai-gateway --listen 127.0.0.1:11434 --remote local --privacy-shaper
 ```
 
-*Live WAN Proof ([`results/mass_adoption_report.json`](results/mass_adoption_report.json)): Unmodified HTTP/1.1 client achieved **`94.90%` wire savings** over 3% burst-loss WAN; unmodified OpenAI SSE client achieved **`87.38%` wire savings** and **`-78.34%` MI leakage**; Happy-Eyeballs won on UDP in **`0.40 ms`** and seamlessly fell back to PQ-encrypted TCP when UDP was blackholed.*
+*Live WAN Proof ([`results/mass_adoption_report.json`](results/mass_adoption_report.json)): Unmodified HTTP/1.1 client achieved **`94.90%` wire savings** over 3% burst-loss WAN; unmodified OpenAI SSE client achieved **`87.38%` wire savings** and **`-78.34%` MI leakage**; Happy-Eyeballs won on UDP in **`0.44 ms`** and seamlessly fell back to PQ-encrypted TCP (`137.18 ms`) when UDP was blackholed.*
 
 ---
 
@@ -129,7 +132,7 @@ See [`sdk/README.md`](sdk/README.md) and [`docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENC
 
 | Language | Path | Binding | Live Measured Speed |
 |---|---|---|---|
-| **Rust** | [`crates/wsp-transport/`](crates/wsp-transport/) | Native `#![forbid(unsafe_code)]` | **`306.82M`** coalesced tok/s (`3.3 ns/tok`) · **`0.373 ms`** 0-RTT |
+| **Rust** | [`crates/wsp-transport/`](crates/wsp-transport/) | Native `#![forbid(unsafe_code)]` | **`238.33M`** coalesced tok/s (`4.2 ns/tok`) · **`0.370 ms`** 0-RTT |
 | **Go** | [`sdk/go/`](sdk/go/) | Pure-Go zero-alloc (`0 B/op`) | **`92.0M`** `AiToken` encode/s (`10.87 ns/op`) · **`344.5M`** `PrivacyUnpad`/s |
 | **C++20** | [`sdk/cpp/`](sdk/cpp/) | Header-only RAII → `wsp.dll`/`.so` | **`11.62M`** `AiToken` roundtrips/s (`23.2M` FFI calls/s, `/W4 /WX`) |
 | **C# / .NET** | [`sdk/csharp/`](sdk/csharp/) | Safe `Span<byte>` + `stackalloc` P/Invoke | **`8.51M`** `AiToken` roundtrips/s · **`45.9 MB/s`** `SuperCodec` |
@@ -145,9 +148,10 @@ See [`sdk/README.md`](sdk/README.md) and [`docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENC
 
 - **Memory Safety:** `#![forbid(unsafe_code)]` enforced across all 6 core protocol crates (`wsp-varint`, `wsp-wire`, `wsp-compress`, `wsp-sec`, `wsp-scheduler`, `wsp-transport`). All FFI boundary pointers live exclusively inside audited `src/ffi.rs` with panic guards (`catch_unwind`) and bounds checks before allocation.
 - **Post-Quantum Primitives:** NIST FIPS 203 `ML-KEM-768` (`aws-lc-rs`) + `X25519` hybrid key exchange, NIST FIPS 204 `ML-DSA-65` server identity authentication, `AES-256-GCM` / `ChaCha20-Poly1305` AEAD, `HKDF-SHA256`, `ZeroizingKey` memory erasure, and zero-downgrade PQ encryption on TCP fallback.
-- **Continuous GitHub CI:** [`.github/workflows/security-bench-pitch.yml`](.github/workflows/security-bench-pitch.yml) runs `cargo audit`, `#![forbid(unsafe_code)]` checks, `clippy --workspace --all-targets -- -D warnings`, adversarial fuzz/security suites, live release benchmarks, and regenerates the 11-slide HTML + Vector PDF pitch deck on every push, PR, and weekly schedule.
+- **KMS Multi-Key Rolling Rotation & Formal Verification:** `ImmortalKeyRing` + `wsp_sec::KmsEpochPolicy` (`WIT2` `100 B` with AAD-bound `kid`, grace windows, anti-downgrade `WIT1` lockout, and zeroization) + `ServerCryptoState` 4-key 0-RTT grace ring, backed by ProVerif/Tamarin specs ([`docs/formal/`](docs/formal/)) and our executable Rust BFS model checker (`200,000` states, `0` counterexamples, `6/6` mutants caught).
+- **Continuous GitHub CI:** [`.github/workflows/security-bench-pitch.yml`](.github/workflows/security-bench-pitch.yml) runs `cargo audit`, `#![forbid(unsafe_code)]` checks, `clippy --workspace --all-targets -- -D warnings`, formal model checking, KMS/32-agent chaos stress, live release benchmarks, and regenerates the 11-slide HTML + Vector PDF pitch deck on every push, PR, and weekly schedule.
 
-> **Scientific Honesty & Scope Disclosure:** All benchmarks in `results/` were executed on real local UDP/TCP sockets and deterministic impairment proxies (including matched RFC `IW = 10` vs `quinn` QUIC v1). Before Tier-1 public internet deployment, external independent cryptographic review (ProVerif/Tamarin formal modeling), multi-region ISP/5G shadow-traffic trials, KMS-backed cluster ticket key rotation, and kernel `GSO`/`GRO`/`io_uring` tuning are explicitly tracked on the roadmap—see [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) and Slide 9 of [`pitch-deck/WSP_AI_IDE_PROPOSAL.html`](pitch-deck/WSP_AI_IDE_PROPOSAL.html).
+> **Scientific Honesty & Scope Disclosure:** All benchmarks in `results/` were executed on real local UDP/TCP sockets and deterministic impairment proxies (including matched RFC `IW = 10` vs `quinn` QUIC v1). The ProVerif and Tamarin formal files in `docs/formal/` are symbolic specifications awaiting external `proverif`/`tamarin-prover` solver runs in environments with those binaries installed, while the executable Rust BFS state-machine model checker (`tests/formal_model_checker.rs`) runs live in every release/CI build. Multi-region ISP/5G shadow-traffic trials, external KMS/SPIFFE distribution hooks, and kernel `GSO`/`GRO`/`io_uring` tuning remain explicitly tracked for Tier-1 rollout—see [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) and Slide 9 of [`pitch-deck/WSP_AI_IDE_PROPOSAL.html`](pitch-deck/WSP_AI_IDE_PROPOSAL.html).
 
 ---
 
@@ -159,9 +163,9 @@ See [`sdk/README.md`](sdk/README.md) and [`docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENC
 | [`crates/wsp-{varint,wire,compress,sec,scheduler}/`](crates/) | Modular `#![forbid(unsafe_code)]` `wsp/1` framing, pure-Rust RFC 1951 deflate, PQ tokens, and lane scheduler crates. |
 | [`src/ffi.rs`](src/ffi.rs) · [`src/main.rs`](src/main.rs) | 32-export Universal C-ABI v1.3 (`wsp.dll`/`.so`/`.dylib`) + single-binary CLI (`serve`, `tunnel`, `ai-gateway`, `doctor`, `demo`, `bench`). |
 | [`sdk/`](sdk/) | Native SDKs for all 14 languages + cross-language [`TEST_VECTORS.json`](sdk/TEST_VECTORS.json). |
-| [`tests/`](tests/) | Full verification & proof suites (`wsp_transport_vs_quic`, `frontier_breakthroughs_proof`, `hyper_frontier_proof`, `ide_frontier_proof`, `google_scale_chaos_proof`, `ai_unified_agents_proof`, `mass_adoption_proof`, `trillion_scale_verification`). |
+| [`tests/`](tests/) | Full verification & proof suites (`wsp_transport_vs_quic`, `frontier_breakthroughs_proof`, `hyper_frontier_proof`, `ide_frontier_proof`, `google_scale_chaos_proof`, `ai_unified_agents_proof`, `mass_adoption_proof`, `formal_model_checker`, `kms_chaos_and_stress_proof`, `trillion_scale_verification`). |
 | [`pitch-deck/`](pitch-deck/) | Auto-updating 11-slide Executive & Technical Proposal ([`HTML`](pitch-deck/WSP_AI_IDE_PROPOSAL.html) + [`PDF`](pitch-deck/WSP_AI_IDE_PROPOSAL.pdf)). |
-| [`docs/`](docs/) | Six full mathematical & engineering monographs: [`WSP_TRANSPORT_PROTOCOL.md`](docs/WSP_TRANSPORT_PROTOCOL.md), [`WSP_FRONTIER_MATHEMATICS.md`](docs/WSP_FRONTIER_MATHEMATICS.md), [`WSP_HYPER_FRONTIER_RESEARCH.md`](docs/WSP_HYPER_FRONTIER_RESEARCH.md), [`WSP_IMMORTAL_HTTP_REPLACEMENT.md`](docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md), [`MASS_ADOPTION_ARCHITECTURE.md`](docs/MASS_ADOPTION_ARCHITECTURE.md), [`POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md`](docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md). |
+| [`docs/`](docs/) | Seven full mathematical & engineering monographs + [`docs/formal/`](docs/formal/) ProVerif/Tamarin specs: [`WSP_FORMAL_AND_KMS_ARCHITECTURE.md`](docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md), [`WSP_TRANSPORT_PROTOCOL.md`](docs/WSP_TRANSPORT_PROTOCOL.md), [`WSP_FRONTIER_MATHEMATICS.md`](docs/WSP_FRONTIER_MATHEMATICS.md), [`WSP_HYPER_FRONTIER_RESEARCH.md`](docs/WSP_HYPER_FRONTIER_RESEARCH.md), [`WSP_IMMORTAL_HTTP_REPLACEMENT.md`](docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md), [`MASS_ADOPTION_ARCHITECTURE.md`](docs/MASS_ADOPTION_ARCHITECTURE.md), [`POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md`](docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md). |
 | [`helium-browser/`](helium-browser/) | Standalone Liquid Glass Chromium desktop browser (`WSP`) with native `WSP` acceleration, custom BM25 search engine, and live Proof/Security/Architecture telemetry hubs. |
 
 ---
@@ -182,6 +186,8 @@ cargo test --release --test ide_frontier_proof -- --nocapture
 cargo test --release --test google_scale_chaos_proof -- --nocapture
 cargo test --release --test ai_unified_agents_proof -- --nocapture
 cargo test --release --test mass_adoption_proof -- --nocapture
+cargo test --release --test formal_model_checker -- --nocapture
+cargo test --release --test kms_chaos_and_stress_proof -- --nocapture
 
 # 4. Run cross-language SDK verifications
 python sdk/python/test_hyper_frontier_abi.py

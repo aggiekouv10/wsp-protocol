@@ -24,7 +24,7 @@ extern crate alloc;
 extern crate std;
 
 use alloc::borrow::ToOwned;
-use alloc::collections::BinaryHeap;
+use alloc::collections::{BTreeMap, BinaryHeap, VecDeque};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::cmp::Reverse;
@@ -1076,6 +1076,494 @@ impl AuthPolicyGuard {
 }
 
 // ============================================================================
+// 6. KmsEpochPolicy — Bounded Multi-Key Rolling Epoch & Grace Window Policy
+// ============================================================================
+
+/// Maximum number of retired key IDs retained in `KmsEpochPolicy` history to
+/// preserve duplicate-`kid` rejection within strictly bounded `#![no_std]` RAM.
+const MAX_RETIRED_KMS_KIDS: usize = 16_384;
+
+/// Lifecycle status of a key tracked by [`KmsEpochPolicy`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KmsKeyStatus {
+    /// Currently active sealing & opening key.
+    Active,
+    /// Prior key retired from sealing, still accepted for opening within its grace window.
+    AcceptedForOpen,
+    /// Grace window elapsed (`now_ms >= expires_at_ms`).
+    Expired,
+    /// Explicitly revoked via `revoke_before_epoch` or `epoch < min_accepted_epoch`.
+    Revoked,
+}
+
+/// Metadata record for a single KMS key version tracked by [`KmsEpochPolicy`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KmsKeyRecord {
+    pub kid: u32,
+    pub epoch: u64,
+    pub activated_ms: u64,
+    pub expires_at_ms: Option<u64>,
+    pub revoked: bool,
+}
+
+impl KmsKeyRecord {
+    /// Evaluates this record's effective [`KmsKeyStatus`] at `now_ms`.
+    #[must_use]
+    pub fn status(
+        &self,
+        active_kid: Option<u32>,
+        min_accepted_epoch: u64,
+        now_ms: u64,
+    ) -> KmsKeyStatus {
+        if self.revoked || self.epoch < min_accepted_epoch {
+            return KmsKeyStatus::Revoked;
+        }
+        if active_kid == Some(self.kid) {
+            return KmsKeyStatus::Active;
+        }
+        if let Some(exp) = self.expires_at_ms {
+            if now_ms >= exp {
+                return KmsKeyStatus::Expired;
+            }
+        }
+        KmsKeyStatus::AcceptedForOpen
+    }
+}
+
+/// Errors returned by [`KmsEpochPolicy`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KmsError {
+    /// Attempted to register or rotate to a key whose epoch is not strictly greater
+    /// than the current epoch (or falls below `min_accepted_epoch`).
+    EpochRollback {
+        requested_epoch: u64,
+        current_epoch: u64,
+    },
+    /// Attempted to register or rotate with a `kid` already active or previously retired.
+    DuplicateKeyId { kid: u32 },
+    /// Active key ring reached `max_active_keys` while all non-active grace keys
+    /// remain unexpired; failing closed prevents silent grace-key eviction.
+    CapacityExceeded { max_active_keys: usize },
+    /// Key ID is unknown to the policy.
+    UnknownKeyId { kid: u32 },
+    /// Key was explicitly revoked.
+    KeyRevoked {
+        kid: u32,
+        epoch: u64,
+        min_epoch: u64,
+    },
+    /// Key grace window has expired.
+    KeyExpired {
+        kid: u32,
+        expires_at_ms: u64,
+        now_ms: u64,
+    },
+    /// No active non-revoked sealing key is currently available.
+    NoActiveKey,
+}
+
+impl fmt::Display for KmsError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            KmsError::EpochRollback {
+                requested_epoch,
+                current_epoch,
+            } => write!(
+                f,
+                "KMS epoch rollback rejected (requested={requested_epoch}, current={current_epoch})"
+            ),
+            KmsError::DuplicateKeyId { kid } => {
+                write!(f, "duplicate or retired KMS key id: {kid}")
+            }
+            KmsError::CapacityExceeded { max_active_keys } => {
+                write!(
+                    f,
+                    "KMS key ring capacity exceeded (max_active_keys={max_active_keys})"
+                )
+            }
+            KmsError::UnknownKeyId { kid } => write!(f, "unknown KMS key id: {kid}"),
+            KmsError::KeyRevoked {
+                kid,
+                epoch,
+                min_epoch,
+            } => write!(
+                f,
+                "KMS key id {kid} (epoch={epoch}) revoked (min_accepted_epoch={min_epoch})"
+            ),
+            KmsError::KeyExpired {
+                kid,
+                expires_at_ms,
+                now_ms,
+            } => write!(
+                f,
+                "KMS key id {kid} grace window expired (expires_at_ms={expires_at_ms} <= now_ms={now_ms})"
+            ),
+            KmsError::NoActiveKey => f.write_str("no active KMS sealing key available"),
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+impl std::error::Error for KmsError {}
+
+/// Single-source-of-truth bounded KMS key-epoch & grace-window policy (`#![no_std]`).
+///
+/// Guarantees:
+/// - Tracks `(kid, epoch, activated_ms, expires_at_ms, revoked)` in memory strictly
+///   bounded by `max_active_keys` (with `max_active_keys >= 1`).
+/// - Enforces strictly monotonic epochs (`new_epoch > current_epoch`) and rejects
+///   duplicate or previously retired `kid`s to prevent AEAD key/nonce confusion.
+/// - Allows bounded overlap grace windows where prior keys remain `AcceptedForOpen`
+///   until `now_ms >= expires_at_ms` or `epoch < min_accepted_epoch`.
+/// - Fails closed on capacity exhaustion when all grace keys are unexpired, and
+///   immediately marks prior keys `Revoked` on `revoke_before_epoch(min_epoch)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KmsEpochPolicy {
+    max_active_keys: usize,
+    default_grace_ms: u64,
+    initial_epoch: Option<u64>,
+    active_kid: Option<u32>,
+    current_epoch: u64,
+    min_accepted_epoch: u64,
+    records: Vec<KmsKeyRecord>,
+    /// Bounded history of retired/revoked `kid -> (epoch, revoked)` for duplicate-kid
+    /// and status checks.
+    retired_kids: BTreeMap<u32, (u64, bool)>,
+    retired_order: VecDeque<u32>,
+}
+
+impl KmsEpochPolicy {
+    /// Creates a new [`KmsEpochPolicy`] bounded to `max_active_keys.max(1)` keys
+    /// and a `default_grace_ms` overlap window.
+    #[must_use]
+    pub fn new(max_active_keys: usize, default_grace_ms: u64) -> Self {
+        Self {
+            max_active_keys: max_active_keys.max(1),
+            default_grace_ms,
+            initial_epoch: None,
+            active_kid: None,
+            current_epoch: 0,
+            min_accepted_epoch: 0,
+            records: Vec::new(),
+            retired_kids: BTreeMap::new(),
+            retired_order: VecDeque::new(),
+        }
+    }
+
+    /// Returns the configured maximum number of simultaneously tracked keys (`>= 1`).
+    #[inline]
+    #[must_use]
+    pub const fn max_active_keys(&self) -> usize {
+        self.max_active_keys
+    }
+
+    /// Returns the default overlap grace window in milliseconds.
+    #[inline]
+    #[must_use]
+    pub const fn default_grace_ms(&self) -> u64 {
+        self.default_grace_ms
+    }
+
+    /// Returns the currently active sealing `kid`, if any.
+    #[inline]
+    #[must_use]
+    pub const fn active_kid(&self) -> Option<u32> {
+        self.active_kid
+    }
+
+    /// Returns the highest activated key epoch (`0` if no key has been activated yet).
+    #[inline]
+    #[must_use]
+    pub const fn current_epoch(&self) -> u64 {
+        self.current_epoch
+    }
+
+    /// Returns the minimum accepted key epoch (monotonically advanced by revocation).
+    #[inline]
+    #[must_use]
+    pub const fn min_accepted_epoch(&self) -> u64 {
+        self.min_accepted_epoch
+    }
+
+    /// Returns the first epoch activated on this policy, if any.
+    #[inline]
+    #[must_use]
+    pub const fn initial_epoch(&self) -> Option<u64> {
+        self.initial_epoch
+    }
+
+    /// Returns `true` once `min_accepted_epoch` has advanced past `initial_epoch`,
+    /// signaling that legacy un-versioned tokens (`WIT1`) MUST be disabled to
+    /// prevent revoked-key downgrade attacks.
+    #[inline]
+    #[must_use]
+    pub fn should_disable_legacy_wit1(&self) -> bool {
+        self.initial_epoch
+            .is_some_and(|init| self.min_accepted_epoch > init)
+    }
+
+    /// Returns a slice of currently retained [`KmsKeyRecord`] entries.
+    #[inline]
+    #[must_use]
+    pub fn records(&self) -> &[KmsKeyRecord] {
+        &self.records
+    }
+
+    /// Records a retired `kid` in bounded memory.
+    fn record_retired(&mut self, kid: u32, epoch: u64, revoked: bool) {
+        if let Some(entry) = self.retired_kids.get_mut(&kid) {
+            entry.1 |= revoked;
+            return;
+        }
+        self.retired_kids.insert(kid, (epoch, revoked));
+        self.retired_order.push_back(kid);
+        while self.retired_order.len() > MAX_RETIRED_KMS_KIDS {
+            if let Some(oldest) = self.retired_order.pop_front() {
+                self.retired_kids.remove(&oldest);
+            } else {
+                break;
+            }
+        }
+    }
+
+    /// Activates the initial key `(kid, epoch)` on an empty policy.
+    pub fn activate_initial(
+        &mut self,
+        kid: u32,
+        epoch: u64,
+        now_ms: u64,
+    ) -> Result<(), KmsError> {
+        self.rotate(kid, epoch, Some(self.default_grace_ms), now_ms)
+            .map(|_| ())
+    }
+
+    /// Rotates to `(new_kid, new_epoch)` at `now_ms`, placing the prior active key
+    /// into a grace window of `grace_window_ms.unwrap_or(self.default_grace_ms)`.
+    ///
+    /// Returns the list of `kid`s evicted during rotation (expired/revoked or
+    /// zero-grace prior active key) so the caller can immediately zeroize their
+    /// secret material.
+    pub fn rotate(
+        &mut self,
+        new_kid: u32,
+        new_epoch: u64,
+        grace_window_ms: Option<u64>,
+        now_ms: u64,
+    ) -> Result<Vec<u32>, KmsError> {
+        // 1. Fail-closed `kid` uniqueness check across active, grace, and retired keys.
+        if self.records.iter().any(|r| r.kid == new_kid)
+            || self.retired_kids.contains_key(&new_kid)
+        {
+            return Err(KmsError::DuplicateKeyId { kid: new_kid });
+        }
+
+        // 2. Monotonic epoch enforcement (and >= min_accepted_epoch).
+        if (self.initial_epoch.is_some() && new_epoch <= self.current_epoch)
+            || new_epoch < self.min_accepted_epoch
+        {
+            return Err(KmsError::EpochRollback {
+                requested_epoch: new_epoch,
+                current_epoch: self.current_epoch.max(self.min_accepted_epoch),
+            });
+        }
+
+        // 3. Evict any expired or previously revoked keys before capacity checks.
+        let mut evicted = self.evict_expired(now_ms);
+        let grace_ms = grace_window_ms.unwrap_or(self.default_grace_ms);
+
+        // 4. Fail-closed capacity check: never silently drop unexpired grace keys.
+        //    Special case: if `grace_ms == 0` and an active key exists, demoting it
+        //    immediately expires and frees its slot.
+        let will_free_active = grace_ms == 0 && self.active_kid.is_some();
+        if !will_free_active && self.records.len() >= self.max_active_keys {
+            return Err(KmsError::CapacityExceeded {
+                max_active_keys: self.max_active_keys,
+            });
+        }
+
+        // 5. Demote current active key into its bounded grace window (or evict if grace == 0).
+        if let Some(old_kid) = self.active_kid.take() {
+            if let Some(pos) = self.records.iter().position(|r| r.kid == old_kid) {
+                if grace_ms == 0 {
+                    let old_rec = self.records.remove(pos);
+                    self.record_retired(old_rec.kid, old_rec.epoch, old_rec.revoked);
+                    evicted.push(old_rec.kid);
+                } else {
+                    self.records[pos].expires_at_ms = Some(now_ms.saturating_add(grace_ms));
+                }
+            }
+        }
+
+        // 6. Promote `new_kid` as active sealing key.
+        self.records.push(KmsKeyRecord {
+            kid: new_kid,
+            epoch: new_epoch,
+            activated_ms: now_ms,
+            expires_at_ms: None,
+            revoked: false,
+        });
+        self.active_kid = Some(new_kid);
+        self.current_epoch = new_epoch;
+        if self.initial_epoch.is_none() {
+            self.initial_epoch = Some(new_epoch);
+        }
+
+        Ok(evicted)
+    }
+
+    /// Convenience helper that rotates to the next strictly monotonic epoch
+    /// (`max(current_epoch + 1, min_accepted_epoch)`), returning `(new_epoch, evicted_kids)`.
+    pub fn rotate_next(
+        &mut self,
+        new_kid: u32,
+        grace_window_ms: Option<u64>,
+        now_ms: u64,
+    ) -> Result<(u64, Vec<u32>), KmsError> {
+        let next_epoch = if self.initial_epoch.is_none() {
+            1u64.max(self.min_accepted_epoch)
+        } else {
+            self.current_epoch
+                .saturating_add(1)
+                .max(self.min_accepted_epoch)
+        };
+        let evicted = self.rotate(new_kid, next_epoch, grace_window_ms, now_ms)?;
+        Ok((next_epoch, evicted))
+    }
+
+    /// Evicts all expired grace keys (`now_ms >= expires_at_ms`) and any revoked
+    /// records from active storage, returning their `kid`s for immediate key
+    /// zeroization.
+    pub fn evict_expired(&mut self, now_ms: u64) -> Vec<u32> {
+        let mut evicted = Vec::new();
+        let active_kid = self.active_kid;
+        let min_epoch = self.min_accepted_epoch;
+        let mut idx = 0usize;
+        while idx < self.records.len() {
+            let rec = self.records[idx];
+            let is_revoked = rec.revoked || rec.epoch < min_epoch;
+            let is_expired = active_kid != Some(rec.kid)
+                && rec.expires_at_ms.is_some_and(|exp| now_ms >= exp);
+            if is_revoked || is_expired {
+                let removed = self.records.remove(idx);
+                if self.active_kid == Some(removed.kid) {
+                    self.active_kid = None;
+                }
+                self.record_retired(removed.kid, removed.epoch, is_revoked);
+                evicted.push(removed.kid);
+            } else {
+                idx += 1;
+            }
+        }
+        evicted
+    }
+
+    /// Monotonically advances `min_accepted_epoch`, immediately marking all keys
+    /// with `epoch < min_epoch` as `Revoked` and returning newly revoked `kid`s so
+    /// callers can immediately drop and zeroize their key bytes.
+    pub fn revoke_before_epoch(&mut self, min_epoch: u64) -> Vec<u32> {
+        self.min_accepted_epoch = self.min_accepted_epoch.max(min_epoch);
+        let mut newly_revoked = Vec::new();
+        for rec in &mut self.records {
+            if rec.epoch < self.min_accepted_epoch {
+                if !rec.revoked {
+                    rec.revoked = true;
+                    newly_revoked.push(rec.kid);
+                }
+                if self.active_kid == Some(rec.kid) {
+                    self.active_kid = None;
+                }
+            }
+        }
+        for (&kid, (epoch, revoked)) in &mut self.retired_kids {
+            if *epoch < self.min_accepted_epoch && !*revoked {
+                *revoked = true;
+                let _ = kid;
+            }
+        }
+        newly_revoked
+    }
+
+    /// Queries the [`KmsKeyStatus`] of `kid` at `now_ms` (`None` if never seen).
+    #[must_use]
+    pub fn key_status(&self, kid: u32, now_ms: u64) -> Option<KmsKeyStatus> {
+        if let Some(rec) = self.records.iter().find(|r| r.kid == kid) {
+            return Some(rec.status(self.active_kid, self.min_accepted_epoch, now_ms));
+        }
+        self.retired_kids
+            .get(&kid)
+            .map(|&(epoch, revoked)| {
+                if revoked || epoch < self.min_accepted_epoch {
+                    KmsKeyStatus::Revoked
+                } else {
+                    KmsKeyStatus::Expired
+                }
+            })
+    }
+
+    /// Validates that `kid` is authorized to open/decrypt tickets at `now_ms`.
+    pub fn validate_open(&self, kid: u32, now_ms: u64) -> Result<&KmsKeyRecord, KmsError> {
+        if let Some(rec) = self.records.iter().find(|r| r.kid == kid) {
+            return match rec.status(self.active_kid, self.min_accepted_epoch, now_ms) {
+                KmsKeyStatus::Active | KmsKeyStatus::AcceptedForOpen => Ok(rec),
+                KmsKeyStatus::Revoked => Err(KmsError::KeyRevoked {
+                    kid,
+                    epoch: rec.epoch,
+                    min_epoch: self.min_accepted_epoch,
+                }),
+                KmsKeyStatus::Expired => Err(KmsError::KeyExpired {
+                    kid,
+                    expires_at_ms: rec.expires_at_ms.unwrap_or(now_ms),
+                    now_ms,
+                }),
+            };
+        }
+        if let Some(&(epoch, revoked)) = self.retired_kids.get(&kid) {
+            if revoked || epoch < self.min_accepted_epoch {
+                return Err(KmsError::KeyRevoked {
+                    kid,
+                    epoch,
+                    min_epoch: self.min_accepted_epoch,
+                });
+            }
+            return Err(KmsError::KeyExpired {
+                kid,
+                expires_at_ms: now_ms,
+                now_ms,
+            });
+        }
+        Err(KmsError::UnknownKeyId { kid })
+    }
+
+    /// Validates and returns the active sealing key record, or [`KmsError::NoActiveKey`].
+    pub fn validate_seal(&self) -> Result<&KmsKeyRecord, KmsError> {
+        let Some(active) = self.active_kid else {
+            return Err(KmsError::NoActiveKey);
+        };
+        let Some(rec) = self.records.iter().find(|r| r.kid == active) else {
+            return Err(KmsError::NoActiveKey);
+        };
+        if rec.revoked || rec.epoch < self.min_accepted_epoch {
+            return Err(KmsError::NoActiveKey);
+        }
+        Ok(rec)
+    }
+
+    /// Number of currently usable (non-revoked, non-expired) keys at `now_ms`.
+    #[must_use]
+    pub fn usable_key_count(&self, now_ms: u64) -> usize {
+        self.records
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r.status(self.active_kid, self.min_accepted_epoch, now_ms),
+                    KmsKeyStatus::Active | KmsKeyStatus::AcceptedForOpen
+                )
+            })
+            .count()
+    }
+}
+
+// ============================================================================
 // Comprehensive Unit Tests
 // ============================================================================
 
@@ -1562,5 +2050,115 @@ mod tests {
                 max_ttl_ms: 30_000
             })
         );
+    }
+
+    // ---- KmsEpochPolicy tests ----
+
+    #[test]
+    fn kms_epoch_policy_enforces_monotonic_epochs_unique_kids_grace_and_revocation() {
+        let mut policy = KmsEpochPolicy::new(3, 1_000);
+        assert_eq!(policy.max_active_keys(), 3);
+        assert_eq!(policy.validate_seal(), Err(KmsError::NoActiveKey));
+
+        // Activate initial key (kid=10, epoch=1).
+        policy.activate_initial(10, 1, 10_000).unwrap();
+        assert_eq!(policy.active_kid(), Some(10));
+        assert_eq!(policy.current_epoch(), 1);
+        assert!(!policy.should_disable_legacy_wit1());
+        assert_eq!(policy.key_status(10, 10_000), Some(KmsKeyStatus::Active));
+        assert!(policy.validate_open(10, 10_000).is_ok());
+
+        // Duplicate kid or epoch rollback MUST fail closed.
+        assert_eq!(
+            policy.rotate(10, 2, Some(500), 10_100),
+            Err(KmsError::DuplicateKeyId { kid: 10 })
+        );
+        assert_eq!(
+            policy.rotate(11, 1, Some(500), 10_100),
+            Err(KmsError::EpochRollback {
+                requested_epoch: 1,
+                current_epoch: 1,
+            })
+        );
+
+        // Rotate to kid=20 (epoch=2) and kid=30 (epoch=3) with overlapping grace windows.
+        assert!(policy.rotate(20, 2, Some(1_000), 10_100).unwrap().is_empty());
+        assert!(policy.rotate(30, 3, Some(1_000), 10_200).unwrap().is_empty());
+        assert_eq!(policy.active_kid(), Some(30));
+        assert_eq!(policy.usable_key_count(10_200), 3);
+        assert_eq!(
+            policy.key_status(10, 10_200),
+            Some(KmsKeyStatus::AcceptedForOpen)
+        );
+        assert_eq!(
+            policy.key_status(20, 10_200),
+            Some(KmsKeyStatus::AcceptedForOpen)
+        );
+        assert_eq!(policy.key_status(30, 10_200), Some(KmsKeyStatus::Active));
+
+        // At capacity (3/3) with all grace keys unexpired: rotating MUST fail closed!
+        assert_eq!(
+            policy.rotate(40, 4, Some(1_000), 10_500),
+            Err(KmsError::CapacityExceeded { max_active_keys: 3 })
+        );
+
+        // At t=11_100, kid=10's grace window (10_100 + 1_000 = 11_100) has expired!
+        assert_eq!(policy.key_status(10, 11_100), Some(KmsKeyStatus::Expired));
+        assert!(matches!(
+            policy.validate_open(10, 11_100),
+            Err(KmsError::KeyExpired { kid: 10, .. })
+        ));
+        // Rotating now automatically evicts expired kid=10 and succeeds!
+        let evicted = policy.rotate(40, 4, Some(1_000), 11_100).unwrap();
+        assert_eq!(evicted, vec![10]);
+        assert_eq!(policy.active_kid(), Some(40));
+        // Retired kid=10 can NEVER be reused.
+        assert_eq!(
+            policy.rotate(10, 5, Some(1_000), 11_150),
+            Err(KmsError::DuplicateKeyId { kid: 10 })
+        );
+
+        // Immediate revocation before epoch 4 revokes both kid=20 (epoch 2) and kid=30 (epoch 3),
+        // and sets should_disable_legacy_wit1() == true.
+        let revoked = policy.revoke_before_epoch(4);
+        assert_eq!(revoked, vec![20, 30]);
+        assert!(policy.should_disable_legacy_wit1());
+        assert_eq!(policy.key_status(20, 11_150), Some(KmsKeyStatus::Revoked));
+        assert_eq!(policy.key_status(30, 11_150), Some(KmsKeyStatus::Revoked));
+        assert!(matches!(
+            policy.validate_open(30, 11_150),
+            Err(KmsError::KeyRevoked {
+                kid: 30,
+                epoch: 3,
+                min_epoch: 4,
+            })
+        ));
+        assert!(policy.validate_open(40, 11_150).is_ok());
+
+        // Unknown kid fails closed.
+        assert_eq!(
+            policy.validate_open(999, 11_150),
+            Err(KmsError::UnknownKeyId { kid: 999 })
+        );
+    }
+
+    #[test]
+    fn kms_epoch_policy_zero_grace_and_min_cap_behavior() {
+        // max_active_keys = 0 clamps to 1.
+        let mut policy = KmsEpochPolicy::new(0, 500);
+        assert_eq!(policy.max_active_keys(), 1);
+        policy.activate_initial(1, 1, 100).unwrap();
+
+        // With non-zero grace on a cap-1 ring, rotating fails closed rather than dropping active grace.
+        assert_eq!(
+            policy.rotate(2, 2, Some(500), 200),
+            Err(KmsError::CapacityExceeded { max_active_keys: 1 })
+        );
+
+        // With explicit 0ms grace, prior active key retires immediately and rotation succeeds.
+        let evicted = policy.rotate(2, 2, Some(0), 200).unwrap();
+        assert_eq!(evicted, vec![1]);
+        assert_eq!(policy.active_kid(), Some(2));
+        assert_eq!(policy.key_status(1, 200), Some(KmsKeyStatus::Expired));
     }
 }

@@ -63,12 +63,27 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Run adversarial decompression-bomb, tamper & PQ ratchet security suites
+      - name: Run adversarial decompression-bomb, tamper, formal model & PQ ratchet security suites
         shell: bash
         run: |
           set -euo pipefail
           cargo test --release -p wsp-compress -p wsp-sec -p wsp-transport
-          cargo test --release --test post_quantum_tests --test challenger_security_tests
+          cargo test --release --test post_quantum_tests --test challenger_security_tests --test formal_model_checker
+
+      - name: Optional symbolic verification (ProVerif / Tamarin if installed)
+        shell: bash
+        continue-on-error: true
+        run: |
+          if command -v proverif >/dev/null 2>&1 && [ -f "docs/formal/wsp_tp_handshake_and_ratchet.pv" ]; then
+            proverif docs/formal/wsp_tp_handshake_and_ratchet.pv
+          else
+            echo "[INFO] proverif not installed on runner; Rust formal_model_checker enforces executable BFS invariants"
+          fi
+          if command -v tamarin-prover >/dev/null 2>&1 && [ -f "docs/formal/wsp_tp_immortal_kms.spthy" ]; then
+            tamarin-prover --parse-only docs/formal/wsp_tp_immortal_kms.spthy
+          else
+            echo "[INFO] tamarin-prover not installed on runner; Rust formal_model_checker enforces executable BFS invariants"
+          fi
 
   continuous-benchmarks-and-pitch-deck:
     name: Continuous Release Benchmarks & Auto-Updating Pitch Deck (HTML + PDF)
@@ -97,7 +112,12 @@ jobs:
             --test hyper_frontier_proof
             --test mass_adoption_proof
             --test wsp_transport_vs_quic
+            --test formal_model_checker
+            --test kms_chaos_and_stress_proof
           )
+          if [ -f "tests/frontier_breakthroughs_proof.rs" ]; then
+            TARGETS+=(--test frontier_breakthroughs_proof)
+          fi
           if [ -f "tests/ide_frontier_proof.rs" ]; then
             TARGETS+=(--test ide_frontier_proof)
           fi
@@ -109,11 +129,16 @@ jobs:
           fi
           cargo test --release --no-run "${TARGETS[@]}"
 
-      - name: Run live release benchmarks (hyper_frontier, ide_frontier, google_scale_chaos, mass_adoption, vs_quic)
+      - name: Run live release benchmarks & formal/KMS verification suites
         shell: bash
         run: |
           set -euo pipefail
+          cargo test --release --test formal_model_checker -- --nocapture
+          cargo test --release --test kms_chaos_and_stress_proof -- --nocapture
           cargo test --release --test hyper_frontier_proof -- --nocapture
+          if [ -f "tests/frontier_breakthroughs_proof.rs" ]; then
+            cargo test --release --test frontier_breakthroughs_proof -- --nocapture
+          fi
           if [ -f "tests/ide_frontier_proof.rs" ]; then
             cargo test --release --test ide_frontier_proof -- --nocapture
           fi

@@ -83,10 +83,27 @@ pub fn b64url_decode(input: &str) -> Result<Vec<u8>, WspError> {
     }
     let rem = bytes.len() - i;
     if rem == 2 {
-        let n = (val(bytes[i])? << 18) | (val(bytes[i + 1])? << 12);
+        let b0 = val(bytes[i])?;
+        let b1 = val(bytes[i + 1])?;
+        if (b1 & 0x0F) != 0 {
+            return Err(WspError::new(
+                ErrorCode::Unauthorized,
+                "non-canonical base64url trailing bits",
+            ));
+        }
+        let n = (b0 << 18) | (b1 << 12);
         out.push(((n >> 16) & 0xFF) as u8);
     } else if rem == 3 {
-        let n = (val(bytes[i])? << 18) | (val(bytes[i + 1])? << 12) | (val(bytes[i + 2])? << 6);
+        let b0 = val(bytes[i])?;
+        let b1 = val(bytes[i + 1])?;
+        let b2 = val(bytes[i + 2])?;
+        if (b2 & 0x03) != 0 {
+            return Err(WspError::new(
+                ErrorCode::Unauthorized,
+                "non-canonical base64url trailing bits",
+            ));
+        }
+        let n = (b0 << 18) | (b1 << 12) | (b2 << 6);
         out.push(((n >> 16) & 0xFF) as u8);
         out.push(((n >> 8) & 0xFF) as u8);
     }
@@ -946,5 +963,69 @@ impl AuthManager {
         let mut v: Vec<String> = state.revoked.iter().cloned().collect();
         v.sort();
         v
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_b64url_rejects_non_canonical_trailing_pad_bits() {
+        // Roundtrip sanity across rem == 0, 1, 2
+        for len in 0..=16usize {
+            let data: Vec<u8> = (0..len).map(|i| (i as u8).wrapping_mul(37)).collect();
+            let enc = b64url_encode(&data);
+            assert_eq!(b64url_decode(&enc).unwrap(), data);
+        }
+
+        // rem == 2: 1 encoded byte -> 4 unused low bits in second char (must be 0)
+        assert_eq!(b64url_decode("AA").unwrap(), vec![0x00]);
+        assert_eq!(b64url_decode("AQ").unwrap(), vec![0x01]);
+        for bad_second in ['B', 'C', 'D', 'E', 'F', 'P', '_'] {
+            let s = format!("A{bad_second}");
+            let err = b64url_decode(&s).unwrap_err();
+            assert_eq!(err.code, ErrorCode::Unauthorized);
+            assert!(
+                err.message.contains("non-canonical"),
+                "expected non-canonical error for {s}, got {err}"
+            );
+        }
+
+        // rem == 3: 2 encoded bytes -> 2 unused low bits in third char (must be 0)
+        assert_eq!(b64url_decode("AAA").unwrap(), vec![0x00, 0x00]);
+        assert_eq!(b64url_decode("AAE").unwrap(), vec![0x00, 0x01]);
+        for bad_third in ['B', 'C', 'D', 'F', 'G', 'H', '_'] {
+            let s = format!("AA{bad_third}");
+            let err = b64url_decode(&s).unwrap_err();
+            assert_eq!(err.code, ErrorCode::Unauthorized);
+            assert!(
+                err.message.contains("non-canonical"),
+                "expected non-canonical error for {s}, got {err}"
+            );
+        }
+
+        // Real HS256 CapabilityToken: mutating either unused pad bit of the 43rd signature char
+        // must fail deterministically (never silently decode to the identical 32-byte tag).
+        const B64URL: &[u8; 64] =
+            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let auth = AuthManager::new_phase0_fixture();
+        let p0 = AuthManager::principal_for(0);
+        let tok = auth
+            .mint_capability_token(&p0, TokenAlg::Hs256, vec!["*".to_string()], 60_000)
+            .unwrap();
+        let last_idx = tok.len() - 1;
+        let orig_byte = tok.as_bytes()[last_idx];
+        let orig_val = B64URL.iter().position(|&c| c == orig_byte).unwrap();
+        assert_eq!(orig_val & 0x03, 0, "canonical encoder must zero trailing pad bits");
+
+        for mask in [1usize, 2, 3] {
+            let mut mutated = tok.clone().into_bytes();
+            mutated[last_idx] = B64URL[orig_val ^ mask];
+            let mutated_str = String::from_utf8(mutated).unwrap();
+            let err = auth.verify_capability_token(&mutated_str, None).unwrap_err();
+            assert_eq!(err.code, ErrorCode::Unauthorized);
+        }
+        assert!(auth.verify_capability_token(&tok, None).is_ok());
     }
 }

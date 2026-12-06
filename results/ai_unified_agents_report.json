@@ -4,7 +4,7 @@
     "bulk_frames_ahead_of_fim": 0,
     "concurrent_agents": 16,
     "http2_sse_mcp_baseline_bytes": 548434,
-    "live_wan_elapsed_ms": 737.0311,
+    "live_wan_elapsed_ms": 680.5434,
     "live_wan_verified_frames": 13,
     "stale_fim_batches_purged": 3,
     "wire_savings_pct": 97.62578541811777,
@@ -13,10 +13,10 @@
   "exp_2_nuclear_token_batcher": {
     "batch_size": 32,
     "bytes_per_token": 10.25,
-    "decode_ns_per_token": 38.2183,
-    "decode_tokens_per_sec": 26165475.70143099,
-    "encode_ns_per_token": 3.2592,
-    "encode_tokens_per_sec": 306823760.43200785,
+    "decode_ns_per_token": 35.1119,
+    "decode_tokens_per_sec": 28480372.751118567,
+    "encode_ns_per_token": 4.1958,
+    "encode_tokens_per_sec": 238333571.666905,
     "tokens_benchmarked": 1000000
   },
   "exp_3_binary_mcp_tool_calls": {
@@ -28,9 +28,9 @@
   },
   "exp_4_instant_0rtt_resume": {
     "early_data_verified": true,
-    "resume_0rtt_ms": 0.3726
+    "resume_0rtt_ms": 0.3697
   },
   "safe_rust_forbid_unsafe": true,
   "suite": "wsp_tp_unified_multi_agent_ai_optimization",
-  "total_wall_ms": 869.855
+  "total_wall_ms": 822.835
 }

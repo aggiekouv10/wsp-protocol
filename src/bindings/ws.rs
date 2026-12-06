@@ -209,11 +209,9 @@ async fn handle_ws_connection(
     match initial_mode {
         WsWireMode::V1Bin => {
             handle_ws_v1_loop(ws_write, ws_read, None, engine, tls_diag).await;
-            return;
         }
         WsWireMode::V0Json => {
             handle_ws_v0_loop(ws_write, ws_read, None, engine, tls_diag).await;
-            return;
         }
         WsWireMode::Undecided => {
             // Runtime detection on the very first WebSocket frame!

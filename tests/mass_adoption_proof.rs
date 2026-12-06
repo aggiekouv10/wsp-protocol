@@ -114,10 +114,12 @@ async fn test_mass_adoption_end_to_end_suite() {
     // Exp A: Zero-Code-Change Universal TCP/HTTP Edge Tunnel over 3% Burst-Loss WAN
     // -------------------------------------------------------------------------
     let (upstream_http_addr, upstream_stop) = spawn_mock_json_api_server().await;
-    let mut wan_cfg = WspTpConfig::default();
-    wan_cfg.fec_enabled = true;
-    wan_cfg.fec_initial_loss_hint = 0.03;
-    wan_cfg.use_kalman_rtt = true;
+    let wan_cfg = WspTpConfig {
+        fec_enabled: true,
+        fec_initial_loss_hint: 0.03,
+        use_kalman_rtt: true,
+        ..Default::default()
+    };
 
     let edge_exit = WspEdgeExit::start("127.0.0.1:0".parse().unwrap(), upstream_http_addr, wan_cfg.clone())
         .await
@@ -352,8 +354,10 @@ async fn test_mass_adoption_end_to_end_suite() {
     let echo_srv = WspTpServer::bind("127.0.0.1:0".parse().unwrap(), WspTpConfig::default())
         .await
         .expect("bind echo server");
-    let mut kalman_cfg = WspTpConfig::default();
-    kalman_cfg.use_kalman_rtt = true;
+    let kalman_cfg = WspTpConfig {
+        use_kalman_rtt: true,
+        ..Default::default()
+    };
     let mut kalman_cli = WspTpClient::connect(echo_srv.local_addr(), kalman_cfg)
         .await
         .expect("connect kalman client");

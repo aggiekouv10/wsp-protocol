@@ -160,9 +160,9 @@ pub const fn gf_div(a: u8, b: u8) -> u8 {
 ///
 /// Uses `#![forbid(unsafe_code)]` fast paths:
 /// - `coeff == 0`: immediate no-op.
-/// - `coeff == 1`: 8-byte `u64` word-wide XOR loop (autovectorizes cleanly).
+/// - `coeff == 1`: 32-byte / 8-byte `as_chunks` `u64` word-wide XOR loop (autovectorizes cleanly).
 /// - General `coeff`: pre-indexed 256-byte row `&GF_MUL_TABLE[coeff as usize]`
-///   with an 8-way unrolled `chunks_exact_mut(8)` loop.
+///   with an 8-way unrolled `as_chunks_mut::<8>()` loop.
 #[inline]
 pub fn gf_mul_add_slice(dst: &mut [u8], src: &[u8], coeff: u8) {
     if coeff == 0 {
@@ -174,9 +174,9 @@ pub fn gf_mul_add_slice(dst: &mut [u8], src: &[u8], coeff: u8) {
     let src = &src[..len];
 
     if coeff == 1 {
-        let mut d_chunks = dst.chunks_exact_mut(32);
-        let mut s_chunks = src.chunks_exact(32);
-        for (d, s) in (&mut d_chunks).zip(&mut s_chunks) {
+        let (d_chunks, d_rem32) = dst.as_chunks_mut::<32>();
+        let (s_chunks, s_rem32) = src.as_chunks::<32>();
+        for (d, s) in d_chunks.iter_mut().zip(s_chunks.iter()) {
             for off in [0usize, 8, 16, 24] {
                 let dv = u64::from_ne_bytes([
                     d[off],
@@ -201,27 +201,23 @@ pub fn gf_mul_add_slice(dst: &mut [u8], src: &[u8], coeff: u8) {
                 d[off..off + 8].copy_from_slice(&(dv ^ sv).to_ne_bytes());
             }
         }
-        let mut d_rem8 = d_chunks.into_remainder().chunks_exact_mut(8);
-        let mut s_rem8 = s_chunks.remainder().chunks_exact(8);
-        for (d, s) in (&mut d_rem8).zip(&mut s_rem8) {
-            let dv = u64::from_ne_bytes([d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7]]);
-            let sv = u64::from_ne_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]);
-            d.copy_from_slice(&(dv ^ sv).to_ne_bytes());
+        let (d_rem8, d_tail) = d_rem32.as_chunks_mut::<8>();
+        let (s_rem8, s_tail) = s_rem32.as_chunks::<8>();
+        for (d, s) in d_rem8.iter_mut().zip(s_rem8.iter()) {
+            let dv = u64::from_ne_bytes(*d);
+            let sv = u64::from_ne_bytes(*s);
+            *d = (dv ^ sv).to_ne_bytes();
         }
-        for (d, s) in d_rem8
-            .into_remainder()
-            .iter_mut()
-            .zip(s_rem8.remainder().iter())
-        {
+        for (d, s) in d_tail.iter_mut().zip(s_tail.iter()) {
             *d ^= *s;
         }
         return;
     }
 
     let row: &[u8; 256] = &GF_MUL_TABLE[coeff as usize];
-    let mut d_chunks = dst.chunks_exact_mut(8);
-    let mut s_chunks = src.chunks_exact(8);
-    for (d, s) in (&mut d_chunks).zip(&mut s_chunks) {
+    let (d_chunks, d_tail) = dst.as_chunks_mut::<8>();
+    let (s_chunks, s_tail) = src.as_chunks::<8>();
+    for (d, s) in d_chunks.iter_mut().zip(s_chunks.iter()) {
         d[0] ^= row[s[0] as usize];
         d[1] ^= row[s[1] as usize];
         d[2] ^= row[s[2] as usize];
@@ -231,11 +227,7 @@ pub fn gf_mul_add_slice(dst: &mut [u8], src: &[u8], coeff: u8) {
         d[6] ^= row[s[6] as usize];
         d[7] ^= row[s[7] as usize];
     }
-    for (d, s) in d_chunks
-        .into_remainder()
-        .iter_mut()
-        .zip(s_chunks.remainder().iter())
-    {
+    for (d, s) in d_tail.iter_mut().zip(s_tail.iter()) {
         *d ^= row[*s as usize];
     }
 }
@@ -288,6 +280,28 @@ pub struct RepairShard {
 pub struct DataShard {
     pub index: usize,
     pub data: Vec<u8>,
+}
+
+/// Reusable buffer pool for zero-reallocation [`CauchyFecEncoder::encode_repair_into`].
+#[derive(Debug, Default, Clone)]
+pub struct FecEncodeScratch {
+    pub pool: Vec<Vec<u8>>,
+}
+
+impl FecEncodeScratch {
+    /// Creates an empty scratch buffer pool.
+    #[inline]
+    pub fn new() -> Self {
+        Self { pool: Vec::new() }
+    }
+
+    /// Creates a scratch pool pre-reserved for `r` shard buffers.
+    #[inline]
+    pub fn with_capacity(r: usize) -> Self {
+        Self {
+            pool: Vec::with_capacity(r),
+        }
+    }
 }
 
 /// Systematic Cauchy MDS encoder over $\mathrm{GF}(2^8)$.
@@ -352,6 +366,31 @@ impl CauchyFecEncoder {
         block_id: u32,
         data_shards: &[&[u8]],
     ) -> Result<Vec<RepairShard>, FecError> {
+        let mut repairs = Vec::with_capacity(self.r);
+        let mut scratch = FecEncodeScratch::new();
+        self.encode_repair_into(block_id, data_shards, &mut repairs, &mut scratch)?;
+        Ok(repairs)
+    }
+
+    /// Zero-reallocation repair encoder recycling existing `RepairShard.data`
+    /// heap buffers via `scratch.pool`.
+    ///
+    /// Drains any prior `RepairShard`s from `out` back into `scratch.pool`
+    /// (preserving their allocated `Vec<u8>` capacities), pops and resizes
+    /// recycled buffers to `max_shard_len + 2`, and writes the `self.r` repair
+    /// shards into `out`.
+    pub fn encode_repair_into(
+        &self,
+        block_id: u32,
+        data_shards: &[&[u8]],
+        out: &mut Vec<RepairShard>,
+        scratch: &mut FecEncodeScratch,
+    ) -> Result<(), FecError> {
+        for shard in out.drain(..) {
+            if scratch.pool.len() < MAX_REPAIR_R * 2 {
+                scratch.pool.push(shard.data);
+            }
+        }
         if data_shards.len() != self.k {
             return Err(FecError::LengthMismatch);
         }
@@ -362,14 +401,19 @@ impl CauchyFecEncoder {
         }
 
         if self.r == 0 {
-            return Ok(Vec::new());
+            return Ok(());
         }
 
         let coded_len = max_len + 2;
-        let mut repairs = Vec::with_capacity(self.r);
+        if out.capacity() < self.r {
+            out.reserve(self.r - out.capacity());
+        }
 
         for i in 0..self.r {
-            let mut parity = vec![0u8; coded_len];
+            let mut parity = scratch.pool.pop().unwrap_or_default();
+            parity.clear();
+            parity.resize(coded_len, 0);
+
             let row = &self.matrix[i * self.k..(i + 1) * self.k];
 
             for (j, shard) in data_shards.iter().enumerate() {
@@ -386,7 +430,7 @@ impl CauchyFecEncoder {
                 }
             }
 
-            repairs.push(RepairShard {
+            out.push(RepairShard {
                 block_id,
                 k: self.k as u8,
                 r: self.r as u8,
@@ -396,7 +440,7 @@ impl CauchyFecEncoder {
             });
         }
 
-        Ok(repairs)
+        Ok(())
     }
 }
 
@@ -1087,5 +1131,49 @@ mod tests {
                 assert_eq!(got, GF_MUL_TABLE[c as usize][b as usize], "c={c}, b={b}");
             }
         }
+    }
+
+    #[test]
+    fn encode_repair_into_recycles_buffers_and_matches_encode_repair() {
+        let mut rng = TestRng::new(0x5C4A_7C40);
+        let enc = CauchyFecEncoder::new(8, 4).unwrap();
+        let mut scratch = FecEncodeScratch::with_capacity(4);
+        let mut out = Vec::new();
+
+        // Run multiple blocks of varying sizes (large -> small -> large) to ensure
+        // stale bytes from prior blocks never leak into recycled buffers.
+        for (block_id, base_len) in [(1u32, 1200usize), (2, 37), (3, 900), (4, 0), (5, 650)] {
+            let orig: Vec<Vec<u8>> = (0..8)
+                .map(|i| {
+                    let len = if base_len == 0 { 0 } else { (base_len + i * 19) % 1300 };
+                    let mut v = vec![0u8; len];
+                    rng.fill_bytes(&mut v);
+                    v
+                })
+                .collect();
+            let refs: Vec<&[u8]> = orig.iter().map(Vec::as_slice).collect();
+
+            let expected = enc.encode_repair(block_id, &refs).unwrap();
+            enc.encode_repair_into(block_id, &refs, &mut out, &mut scratch)
+                .unwrap();
+            assert_eq!(out, expected, "mismatch on block {block_id}");
+
+            let present_subset: Vec<(usize, Vec<u8>)> = (4..8).map(|i| (i, orig[i].clone())).collect();
+            let decoded = CauchyFecDecoder::decode_block(8, 4, &present_subset, &out).unwrap();
+            assert_eq!(decoded, orig);
+        }
+
+        // Verify capacities from the large 1200+B block were preserved across smaller blocks.
+        let max_cap = out.iter().map(|s| s.data.capacity()).max().unwrap_or(0);
+        assert!(max_cap >= 1200, "recycled capacity should stay >= 1200, got {max_cap}");
+
+        // r = 0 clears `out` into `scratch.pool` cleanly.
+        let enc_r0 = CauchyFecEncoder::new(8, 0).unwrap();
+        let empty_shards: Vec<&[u8]> = vec![b"x"; 8];
+        enc_r0
+            .encode_repair_into(6, &empty_shards, &mut out, &mut scratch)
+            .unwrap();
+        assert!(out.is_empty());
+        assert_eq!(scratch.pool.len(), 4);
     }
 }

@@ -709,6 +709,7 @@ impl Storage {
         Ok((content, digest))
     }
 
+    #[allow(clippy::type_complexity)]
     pub fn get_ai_invocation(
         &self,
         principal: &Principal,

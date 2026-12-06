@@ -52,6 +52,10 @@ fn build_dashboard_router(state: Arc<DashboardState>) -> Router {
         .route("/api/exponential-proof", get(get_exponential_proof))
         .route("/api/mega-proof", get(get_mega_proof))
         .route("/api/contention", get(get_contention))
+        .route("/api/trillion-proof", get(get_trillion_proof))
+        .route("/api/wsp-transport-vs-quic", get(get_wsp_transport_vs_quic))
+        .route("/api/formal-verification", get(get_formal_verification))
+        .route("/api/kms-chaos-stress", get(get_kms_chaos_stress))
         .route("/api/wsp-search", post(post_wsp_search))
         .route("/api/doc", get(get_wsp_doc))
         .with_state(state)
@@ -856,8 +860,8 @@ async fn get_mega_proof() -> impl IntoResponse {
     }))
 }
 
-async fn get_contention() -> impl IntoResponse {
-    let p = PathBuf::from("results/contention/benchmark_report.json");
+async fn serve_results_json(path: &str) -> Json<serde_json::Value> {
+    let p = PathBuf::from(path);
     if let Ok(raw) = std::fs::read_to_string(&p) {
         if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
             return Json(val);
@@ -867,6 +871,26 @@ async fn get_contention() -> impl IntoResponse {
         "status": "not_run_yet",
         "path": p.display().to_string()
     }))
+}
+
+async fn get_contention() -> impl IntoResponse {
+    serve_results_json("results/contention/benchmark_report.json").await
+}
+
+async fn get_trillion_proof() -> impl IntoResponse {
+    serve_results_json("results/trillion_scale_report.json").await
+}
+
+async fn get_wsp_transport_vs_quic() -> impl IntoResponse {
+    serve_results_json("results/wsp_transport_vs_quic.json").await
+}
+
+async fn get_formal_verification() -> impl IntoResponse {
+    serve_results_json("results/formal_verification_report.json").await
+}
+
+async fn get_kms_chaos_stress() -> impl IntoResponse {
+    serve_results_json("results/kms_chaos_stress_report.json").await
 }
 
 #[derive(Clone, Serialize)]
@@ -1082,10 +1106,10 @@ async fn post_wsp_search(
                 score = 200;
             } else if sym_l.contains(&q_lower) || q_lower.contains(&sym_l) {
                 score = 110;
-            } else if tokens.iter().any(|t| *t == "quote" || *t == "quotes" || *t == "ticker" || *t == "market" || *t == "price" || *t == "sym") {
-                if qr.symbol.ends_with("00") || qr.symbol.ends_with("01") || qr.symbol.ends_with("02") || qr.symbol.ends_with("03") {
-                    score = 40;
-                }
+            } else if tokens.iter().any(|t| *t == "quote" || *t == "quotes" || *t == "ticker" || *t == "market" || *t == "price" || *t == "sym")
+                && (qr.symbol.ends_with("00") || qr.symbol.ends_with("01") || qr.symbol.ends_with("02") || qr.symbol.ends_with("03"))
+            {
+                score = 40;
             }
             if score > 0 {
                 hits.push((

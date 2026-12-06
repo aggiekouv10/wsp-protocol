@@ -6,9 +6,7 @@ description = "WSP-TP: Greenfield Post-Quantum, GF(256) Erasure-Coded, GDVC Cong
 
 [dependencies]
 wsp-varint = { path = "../wsp-varint" }
-wsp-wire = { path = "../wsp-wire" }
 wsp-sec = { path = "../wsp-sec" }
-wsp-scheduler = { path = "../wsp-scheduler" }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
 fips204 = "0.4"
 ring = "0.17"

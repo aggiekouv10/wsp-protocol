@@ -538,8 +538,8 @@ async fn test_exponential_10b_scale_proof() {
                             }
                             2 => {
                                 // 10th-byte u64 overflow (> 0x01)
-                                for k in 0..9 {
-                                    stack_buf[k] = 0x80 | (((r >> (k * 4)) & 0x7F) as u8);
+                                for (k, slot) in stack_buf.iter_mut().enumerate().take(9) {
+                                    *slot = 0x80 | (((r >> (k * 4)) & 0x7F) as u8);
                                 }
                                 stack_buf[9] = 2 + ((r % 120) as u8);
                                 &stack_buf[..10]

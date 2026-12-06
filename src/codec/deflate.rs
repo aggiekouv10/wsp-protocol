@@ -565,9 +565,9 @@ impl HuffmanTree {
         }
 
         let mut left = 1i32;
-        for bits in 1..=15 {
+        for &count in counts.iter().skip(1) {
             left <<= 1;
-            left -= counts[bits] as i32;
+            left -= count as i32;
             if left < 0 {
                 return Err(WspError::new(
                     ErrorCode::InvalidFrame,

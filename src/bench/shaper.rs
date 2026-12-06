@@ -77,6 +77,12 @@ pub struct PhaseCounters {
     packets_dropped: AtomicU64,
 }
 
+impl Default for PhaseCounters {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PhaseCounters {
     pub fn new() -> Self {
         Self {
@@ -522,8 +528,8 @@ impl Drop for TcpShaperHandle {
 }
 
 fn estimate_tcp_wire_bytes(payload_len: usize) -> u64 {
-    let segs = ((payload_len + 1459) / 1460).max(1) as u64;
-    let acks = ((segs + 1) / 2).max(1);
+    let segs = payload_len.div_ceil(1460).max(1) as u64;
+    let acks = segs.div_ceil(2).max(1);
     (payload_len as u64) + segs * 40 + acks * 40
 }
 

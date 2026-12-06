@@ -606,8 +606,8 @@ async fn test_mega_25_billion_proper_protocol_verification() {
     // =========================================================================
     let mldsa_ops_sec: u64;
     let hybrid_ops_sec: u64;
-    let mut observed_kex = String::new();
-    let mut observed_aead = String::new();
+    let observed_kex: String;
+    let observed_aead: String;
     {
         let t0 = Instant::now();
         let pq_valid_each: u64 = 16_000;

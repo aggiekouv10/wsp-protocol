@@ -9,14 +9,14 @@ use crate::crypto::{
     is_client_hello_1rtt, verify_server_transcript,
 };
 use crate::fec::{
-    AdaptiveFecController, CauchyFecDecoder, CauchyFecEncoder, FecError, MAX_BLOCK_K, MAX_REPAIR_R,
-    RepairShard,
+    AdaptiveFecController, CauchyFecDecoder, CauchyFecEncoder, FecEncodeScratch, FecError,
+    MAX_BLOCK_K, MAX_REPAIR_R, RepairShard,
 };
 use crate::packet::{
     CipherSuite, Direction, FEC_DATA_TAG_LEN, FEC_REPAIR_HDR_LEN, FLAG_COALESCED,
     FLAG_PIGGYBACK_ACK, FLAG_PRIORITY_HIGH, FecDataTag, FecRepairHeader, HEADER_LEN,
-    PACKET_OVERHEAD_LEN, PacketError, PacketHeader, PacketKind, SACK_FRAME_LEN, SackFrame,
-    SackTracker, open_in_place, pack_coalesced_messages, seal_into, unpack_coalesced_messages,
+    MAX_COALESCED_DATAGRAM, PACKET_OVERHEAD_LEN, PacketError, PacketHeader, PacketKind,
+    SACK_FRAME_LEN, SackFrame, SackTracker, open_in_place, seal_into, unpack_coalesced_messages,
 };
 use rand::Rng;
 use rand::SeedableRng;
@@ -1477,6 +1477,12 @@ pub struct WspTpClient {
     tx_buf: Vec<u8>,
     pt_buf: Vec<u8>,
     rx_buf: Vec<u8>,
+    cached_fec_encoder: Option<(usize, usize, CauchyFecEncoder)>,
+    fec_scratch: FecEncodeScratch,
+    fec_repairs_scratch: Vec<RepairShard>,
+    ack_seq_scratch: Vec<u32>,
+    expired_seq_scratch: Vec<u32>,
+    shard_buf_pool: Vec<Vec<u8>>,
 }
 
 impl WspTpClient {
@@ -1679,6 +1685,9 @@ impl WspTpClient {
             stats.kalman_changepoints = kalman_rtt.changepoints_detected();
         }
 
+        let fec_r_max = config.fec_r_max;
+        let fec_k = config.fec_k;
+
         Ok(Self {
             socket,
             server_addr,
@@ -1700,6 +1709,12 @@ impl WspTpClient {
             tx_buf,
             pt_buf: Vec::with_capacity(2048),
             rx_buf,
+            cached_fec_encoder: None,
+            fec_scratch: FecEncodeScratch::with_capacity(fec_r_max),
+            fec_repairs_scratch: Vec::with_capacity(fec_r_max),
+            ack_seq_scratch: Vec::with_capacity(64),
+            expired_seq_scratch: Vec::with_capacity(32),
+            shard_buf_pool: Vec::with_capacity(fec_k),
         })
     }
 
@@ -1789,6 +1804,9 @@ impl WspTpClient {
             stats.kalman_changepoints = kalman_rtt.changepoints_detected();
         }
 
+        let fec_r_max = config.fec_r_max;
+        let fec_k = config.fec_k;
+
         let client = Self {
             socket,
             server_addr,
@@ -1810,6 +1828,12 @@ impl WspTpClient {
             tx_buf: Vec::with_capacity(2048),
             pt_buf: Vec::with_capacity(2048),
             rx_buf,
+            cached_fec_encoder: None,
+            fec_scratch: FecEncodeScratch::with_capacity(fec_r_max),
+            fec_repairs_scratch: Vec::with_capacity(fec_r_max),
+            ack_seq_scratch: Vec::with_capacity(64),
+            expired_seq_scratch: Vec::with_capacity(32),
+            shard_buf_pool: Vec::with_capacity(fec_k),
         };
         Ok((client, early_reply))
     }
@@ -2179,45 +2203,65 @@ impl WspTpClient {
             return Ok(());
         }
         let k = fec_shards.len();
-        let encoder = CauchyFecEncoder::new(k, r)?;
-        let refs: Vec<&[u8]> = fec_shards.iter().map(|v| v.as_slice()).collect();
-        let repairs = encoder.encode_repair(block_id, &refs)?;
-        for rep in repairs {
-            let rh = FecRepairHeader {
-                block_id: rep.block_id,
-                k: rep.k,
-                r: rep.r,
-                repair_idx: rep.repair_idx,
-                max_shard_len: rep.max_shard_len,
-            };
-            let rh_bytes = rh.to_bytes()?;
-            self.pt_buf.clear();
-            self.pt_buf.extend_from_slice(&rh_bytes);
-            self.pt_buf.extend_from_slice(&rep.data);
-
-            let r_seq = self.alloc_seq()?;
-            let r_hdr = PacketHeader::new(
-                PacketKind::FecRepair,
-                FLAG_PRIORITY_HIGH,
-                self.keys.conn_id,
-                r_seq,
-                1,
-                stream_id,
-                self.pt_buf.len() as u16,
-            );
-            seal_into(
-                self.keys.key_for(Direction::ClientToServer),
-                self.epoch,
-                Direction::ClientToServer,
-                &r_hdr,
-                &self.pt_buf,
-                &mut self.tx_buf,
-            )?;
-            let sent = self.socket.send(&self.tx_buf).await?;
-            self.stats.wire_bytes_tx += sent as u64;
-            self.stats.fec_repair_sent += 1;
+        let needs_rebuild =
+            !matches!(self.cached_fec_encoder, Some((ck, cr, _)) if ck == k && cr == r);
+        if needs_rebuild {
+            self.cached_fec_encoder = Some((k, r, CauchyFecEncoder::new(k, r)?));
         }
-        Ok(())
+        let refs: Vec<&[u8]> = fec_shards.iter().map(Vec::as_slice).collect();
+        self.cached_fec_encoder
+            .as_ref()
+            .expect("cached_fec_encoder populated")
+            .2
+            .encode_repair_into(
+                block_id,
+                &refs,
+                &mut self.fec_repairs_scratch,
+                &mut self.fec_scratch,
+            )?;
+
+        let repairs = std::mem::take(&mut self.fec_repairs_scratch);
+        let send_res: Result<(), TransportError> = async {
+            for rep in &repairs {
+                let rh = FecRepairHeader {
+                    block_id: rep.block_id,
+                    k: rep.k,
+                    r: rep.r,
+                    repair_idx: rep.repair_idx,
+                    max_shard_len: rep.max_shard_len,
+                };
+                let rh_bytes = rh.to_bytes()?;
+                self.pt_buf.clear();
+                self.pt_buf.extend_from_slice(&rh_bytes);
+                self.pt_buf.extend_from_slice(&rep.data);
+
+                let r_seq = self.alloc_seq()?;
+                let r_hdr = PacketHeader::new(
+                    PacketKind::FecRepair,
+                    FLAG_PRIORITY_HIGH,
+                    self.keys.conn_id,
+                    r_seq,
+                    1,
+                    stream_id,
+                    self.pt_buf.len() as u16,
+                );
+                seal_into(
+                    self.keys.key_for(Direction::ClientToServer),
+                    self.epoch,
+                    Direction::ClientToServer,
+                    &r_hdr,
+                    &self.pt_buf,
+                    &mut self.tx_buf,
+                )?;
+                let sent = self.socket.send(&self.tx_buf).await?;
+                self.stats.wire_bytes_tx += sent as u64;
+                self.stats.fec_repair_sent += 1;
+            }
+            Ok(())
+        }
+        .await;
+        self.fec_repairs_scratch = repairs;
+        send_res
     }
 
     /// Sends a single encrypted application message (with optional immediate FEC repair).
@@ -2484,56 +2528,62 @@ impl WspTpClient {
 
         let mut plan: Vec<PlannedDatagram> = Vec::new();
         if self.config.coalescing {
+            let cap = max_app.min(u16::MAX as usize);
             let mut idx = 0usize;
             while idx < messages.len() {
-                if 2 + messages[idx].len() > max_app {
+                let first_len = messages[idx].len();
+                let first_entry = 2usize.saturating_add(first_len);
+                if first_entry > cap {
                     // Single oversized message sent uncoalesced
                     plan.push(PlannedDatagram {
                         payload: messages[idx].clone(),
                         flags: 0,
                         msg_start: idx,
                         msg_end: idx + 1,
-                        app_bytes: messages[idx].len(),
+                        app_bytes: first_len,
                     });
                     idx += 1;
                     continue;
                 }
-                let start_idx = idx;
-                let mut cur_len = 0usize;
-                let mut app_bytes = 0usize;
-                while idx < messages.len() {
-                    let entry = 2 + messages[idx].len();
-                    if cur_len > 0 && cur_len + entry > max_app {
-                        break;
-                    }
-                    if entry > max_app {
-                        break;
-                    }
-                    cur_len += entry;
-                    app_bytes += messages[idx].len();
-                    idx += 1;
-                }
-                if idx - start_idx == 1 {
+
+                let can_coalesce_next = idx + 1 < messages.len()
+                    && first_entry.saturating_add(2usize.saturating_add(messages[idx + 1].len()))
+                        <= cap;
+                if !can_coalesce_next {
                     // Single message fits alone: skip 2-byte coalesced length header to minimize wire bytes.
                     plan.push(PlannedDatagram {
-                        payload: messages[start_idx].clone(),
+                        payload: messages[idx].clone(),
                         flags: 0,
-                        msg_start: start_idx,
-                        msg_end: idx,
-                        app_bytes,
+                        msg_start: idx,
+                        msg_end: idx + 1,
+                        app_bytes: first_len,
                     });
-                } else {
-                    let packed = pack_coalesced_messages(&messages[start_idx..idx], max_app)?;
-                    for buf in packed {
-                        plan.push(PlannedDatagram {
-                            payload: buf,
-                            flags: FLAG_COALESCED,
-                            msg_start: start_idx,
-                            msg_end: idx,
-                            app_bytes,
-                        });
-                    }
+                    idx += 1;
+                    continue;
                 }
+
+                // Single-pass coalesced packing directly into one datagram buffer.
+                let start_idx = idx;
+                let mut buf = Vec::with_capacity(cap.min(MAX_COALESCED_DATAGRAM));
+                let mut app_bytes = 0usize;
+                while idx < messages.len() {
+                    let msg = &messages[idx];
+                    let entry = 2usize.saturating_add(msg.len());
+                    if buf.len() + entry > cap || msg.len() > u16::MAX as usize {
+                        break;
+                    }
+                    buf.extend_from_slice(&(msg.len() as u16).to_be_bytes());
+                    buf.extend_from_slice(msg);
+                    app_bytes += msg.len();
+                    idx += 1;
+                }
+                plan.push(PlannedDatagram {
+                    payload: buf,
+                    flags: FLAG_COALESCED,
+                    msg_start: start_idx,
+                    msg_end: idx,
+                    app_bytes,
+                });
             }
         } else {
             for (i, msg) in messages.iter().enumerate() {
@@ -2660,12 +2710,17 @@ impl WspTpClient {
                     self.stats.app_bytes_tx += item.app_bytes as u64;
 
                     if use_fec_block {
-                        block_shards.push(encode_fec_shard_bytes(
-                            tx_flags,
-                            stream_id,
-                            seq,
-                            &item.payload,
-                        ));
+                        let mut shard_buf = self.shard_buf_pool.pop().unwrap_or_default();
+                        shard_buf.clear();
+                        let needed = FEC_SHARD_META_LEN + item.payload.len();
+                        if shard_buf.capacity() < needed {
+                            shard_buf.reserve(needed - shard_buf.capacity());
+                        }
+                        shard_buf.push(tx_flags);
+                        shard_buf.push(stream_id);
+                        shard_buf.extend_from_slice(&seq.to_be_bytes());
+                        shard_buf.extend_from_slice(&item.payload);
+                        block_shards.push(shard_buf);
                     }
 
                     in_flight_bytes += wire_len;
@@ -2687,8 +2742,15 @@ impl WspTpClient {
 
                 // Emit adaptive (or static) Cauchy GF(256) repair shards immediately when r > 0!
                 if use_fec_block {
-                    self.send_repair_shards(stream_id, block_id, &block_shards, r)
-                        .await?;
+                    let repair_res = self
+                        .send_repair_shards(stream_id, block_id, &block_shards, r)
+                        .await;
+                    for buf in block_shards.drain(..) {
+                        if self.shard_buf_pool.len() < MAX_BLOCK_K * 2 {
+                            self.shard_buf_pool.push(buf);
+                        }
+                    }
+                    repair_res?;
                 }
 
                 // Cooperative yield every 2 blocks so loopback/proxy UDP receive buffers drain smoothly.
@@ -2714,17 +2776,20 @@ impl WspTpClient {
                         let now = Instant::now();
                         let now_u = self.now_us();
 
-                        let acked_seqs: Vec<u32> = unacked
-                            .keys()
-                            .copied()
-                            .filter(|&seq| sack.is_acked(seq))
-                            .collect();
+                        self.ack_seq_scratch.clear();
+                        self.ack_seq_scratch.extend(
+                            unacked
+                                .keys()
+                                .copied()
+                                .filter(|&seq| sack.is_acked(seq)),
+                        );
 
-                        let newly_acked_count = acked_seqs.len() as u64;
+                        let newly_acked_count = self.ack_seq_scratch.len() as u64;
                         let mut bytes_acked_batch = 0usize;
                         let mut sample_rtt_us = 0u64;
 
-                        for seq in acked_seqs {
+                        for i in 0..self.ack_seq_scratch.len() {
+                            let seq = self.ack_seq_scratch[i];
                             if let Some(pkt) = unacked.remove(&seq) {
                                 in_flight_bytes = in_flight_bytes.saturating_sub(pkt.wire_len);
                                 bytes_acked_batch += pkt.wire_len;
@@ -2788,26 +2853,24 @@ impl WspTpClient {
             let rto_dur = Duration::from_micros(rto_us_safe);
             let min_fast_retx_age = Duration::from_micros(self.gdvc.min_rtt_us().max(15_000));
             let fast_retx_margin = (self.config.fec_r_max as u32) + 6;
-            let expired_seqs: Vec<u32> = unacked
-                .iter()
-                .filter_map(|(&seq, pkt)| {
-                    let age = now.duration_since(pkt.last_sent_at);
-                    let timed_out = age >= rto_dur;
-                    let passed_block = largest_acked_seq
-                        >= pkt.block_end_seq.saturating_add(fast_retx_margin)
-                        && age >= min_fast_retx_age;
-                    if timed_out || passed_block {
-                        Some(seq)
-                    } else {
-                        None
-                    }
-                })
-                .collect();
+            self.expired_seq_scratch.clear();
+            for (&seq, pkt) in &unacked {
+                let age = now.duration_since(pkt.last_sent_at);
+                let timed_out = age >= rto_dur;
+                let passed_block = largest_acked_seq
+                    >= pkt.block_end_seq.saturating_add(fast_retx_margin)
+                    && age >= min_fast_retx_age;
+                if timed_out || passed_block {
+                    self.expired_seq_scratch.push(seq);
+                }
+            }
 
-            if !expired_seqs.is_empty() {
+            if !self.expired_seq_scratch.is_empty() {
                 let now_u = self.now_us();
-                let mut retx_items: Vec<InFlight> = Vec::new();
-                for old_seq in expired_seqs {
+                let mut retx_items: Vec<InFlight> =
+                    Vec::with_capacity(self.expired_seq_scratch.len());
+                for i in 0..self.expired_seq_scratch.len() {
+                    let old_seq = self.expired_seq_scratch[i];
                     if let Some(pkt) = unacked.remove(&old_seq) {
                         in_flight_bytes = in_flight_bytes.saturating_sub(pkt.wire_len);
                         self.stats.arq_retransmits += 1;

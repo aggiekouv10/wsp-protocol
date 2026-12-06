@@ -25,14 +25,23 @@ static void print_hex(const uint8_t *buf, size_t len) {
 }
 
 int main(void) {
-    /* 1. Verify C-ABI version */
+    /* 1. Verify C-ABI version & v1.3 capability bitmask */
     uint32_t abi = wsp_abi_version();
     if (abi != WSP_ABI_VERSION) {
         fprintf(stderr, "ABI mismatch: expected 0x%08x, got 0x%08x\n",
                 WSP_ABI_VERSION, abi);
         return 1;
     }
-    printf("[OK] wsp_abi_version() = 0x%08x\n", abi);
+    uint64_t caps = wsp_abi_capabilities();
+    uint64_t expected_caps = WSP_CAP_CODEC | WSP_CAP_PQ_TOKENS | WSP_CAP_QUIC_CLIENT
+                           | WSP_CAP_BATCH_DELTA | WSP_CAP_WSP_TP | WSP_CAP_HYPER_FRONTIER;
+    if (caps != expected_caps || caps != 0x3FULL || (caps & WSP_CAP_HYPER_FRONTIER) == 0ULL) {
+        fprintf(stderr, "Capabilities mismatch: expected 0x%016" PRIx64 ", got 0x%016" PRIx64 "\n",
+                expected_caps, caps);
+        return 1;
+    }
+    printf("[OK] wsp_abi_version() = 0x%08x, wsp_abi_capabilities() = 0x%02" PRIx64 "\n",
+           abi, caps);
 
     /* 2. Encode & decode a wsp/1 frame */
     const uint8_t payload[] = { 'h', 'e', 'l', 'l', 'o', '-', 'w', 's', 'p', '1' };
@@ -208,6 +217,91 @@ int main(void) {
         return 13;
     }
     printf("[OK] wsp_pq_selfcheck() = 1 (NIST FIPS 204 ML-DSA-65 + Hybrid)\n");
+
+    /* 7. Hyper-Frontier ABI v1.3: LzRansSuperCodec, PrivacyShaper, AiTokenFrame, PqDoubleRatchet */
+    uint8_t sc_wire[512];
+    uint8_t sc_mode = 0;
+    int32_t sc_len = wsp_supercodec_encode(
+        (const uint8_t *)sample, sample_len, sc_wire, sizeof(sc_wire), &sc_mode
+    );
+    if (sc_len <= 0) {
+        fprintf(stderr, "wsp_supercodec_encode failed: %d\n", sc_len);
+        return 14;
+    }
+    uint8_t sc_dec[512];
+    int32_t sc_dec_len = wsp_supercodec_decode(
+        sc_wire, (size_t)sc_len, sizeof(sc_dec), sc_dec, sizeof(sc_dec)
+    );
+    if (sc_dec_len != (int32_t)sample_len || memcmp(sc_dec, sample, sample_len) != 0) {
+        fprintf(stderr, "wsp_supercodec_decode mismatch (rc=%d)\n", sc_dec_len);
+        return 15;
+    }
+    printf("[OK] LzRansSuperCodec round-trip: %zuB -> %dB (mode=%u)\n",
+           sample_len, sc_len, (unsigned)sc_mode);
+
+    size_t qlen = wsp_privacy_quantize_len(sizeof(payload) + 2u, 4u, 0u);
+    if (qlen < sizeof(payload) + 2u) {
+        fprintf(stderr, "wsp_privacy_quantize_len invalid: %zu\n", qlen);
+        return 16;
+    }
+    uint8_t priv_buf[128];
+    int32_t priv_len = wsp_privacy_pad_frame(
+        payload, sizeof(payload), 4u, 0u, priv_buf, sizeof(priv_buf)
+    );
+    if (priv_len != (int32_t)qlen) {
+        fprintf(stderr, "wsp_privacy_pad_frame mismatch: %d != %zu\n", priv_len, qlen);
+        return 17;
+    }
+    uint8_t unpad_buf[128];
+    int32_t unpad_len = wsp_privacy_unpad_frame(
+        priv_buf, (size_t)priv_len, unpad_buf, sizeof(unpad_buf)
+    );
+    if (unpad_len != (int32_t)sizeof(payload) || memcmp(unpad_buf, payload, sizeof(payload)) != 0) {
+        fprintf(stderr, "wsp_privacy_unpad_frame mismatch (rc=%d)\n", unpad_len);
+        return 18;
+    }
+    printf("[OK] PrivacyShaper Padme-Geodesic pad/unpad: %zuB -> %dB\n",
+           sizeof(payload), priv_len);
+
+    const uint8_t ai_tok[] = " the";
+    uint8_t ai_wire[64];
+    int32_t ai_len = wsp_ai_encode_token(
+        1u, 42u, 99u, WSP_AI_LANE_TOKEN_STREAM, WSP_AI_FINISH_NONE,
+        ai_tok, sizeof(ai_tok) - 1u, ai_wire, sizeof(ai_wire)
+    );
+    if (ai_len <= 0) {
+        fprintf(stderr, "wsp_ai_encode_token failed: %d\n", ai_len);
+        return 19;
+    }
+    uint32_t out_sid = 0, out_tseq = 0, out_tid = 0;
+    uint8_t out_lane = 0, out_flags = 0;
+    uint8_t out_txt[64];
+    int32_t ai_dec_len = wsp_ai_decode_token(
+        ai_wire, (size_t)ai_len, &out_sid, &out_tseq, &out_tid,
+        &out_lane, &out_flags, out_txt, sizeof(out_txt)
+    );
+    if (ai_dec_len != (int32_t)(sizeof(ai_tok) - 1u) ||
+        out_sid != 1u || out_tseq != 42u || out_tid != 99u ||
+        out_lane != WSP_AI_LANE_TOKEN_STREAM || out_flags != WSP_AI_FINISH_NONE ||
+        memcmp(out_txt, ai_tok, sizeof(ai_tok) - 1u) != 0) {
+        fprintf(stderr, "wsp_ai_decode_token mismatch (rc=%d)\n", ai_dec_len);
+        return 20;
+    }
+    printf("[OK] AiTokenFrame round-trip: %d wire bytes (seq=%" PRIu32 ", id=%" PRIu32 ")\n",
+           ai_len, out_tseq, out_tid);
+
+    uint8_t ratchet_json[1024];
+    int32_t ratchet_len = wsp_pq_ratchet_self_test(ratchet_json, sizeof(ratchet_json) - 1u);
+    if (ratchet_len <= 0) {
+        fprintf(stderr, "wsp_pq_ratchet_self_test failed: %d\n", ratchet_len);
+        return 21;
+    }
+    ratchet_json[ratchet_len] = '\0';
+    if (strstr((const char *)ratchet_json, "\"passed\":true") == NULL) {
+        fprintf(stderr, "wsp_pq_ratchet_self_test unexpected payload: %s\n", (const char *)ratchet_json);
+        return 22;
+    }
+    printf("[OK] wsp_pq_ratchet_self_test() passed (%dB JSON)\n", ratchet_len);
 
     return 0;
 }

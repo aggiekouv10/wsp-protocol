@@ -378,6 +378,46 @@ fn decode_compact_substream(wire: &[u8], cap: usize) -> Result<Vec<u8>, Frontier
     }
 }
 
+/// Reusable scratch workspace eliminating 96+ KiB of per-call heap
+/// allocation and zero-fill across [`LzRansSuperCodec::encode_with_scratch`]
+/// invocations.
+#[derive(Debug, Clone)]
+pub struct LzRansSuperCodecScratch {
+    head: Vec<u32>,
+    prev: Vec<u32>,
+    byte_deltas: Vec<u8>,
+    planar: Vec<u8>,
+    lit_lens: Vec<u8>,
+    literals: Vec<u8>,
+    match_lens: Vec<u8>,
+    dist_lo: Vec<u8>,
+    dist_hi: Vec<u8>,
+}
+
+impl Default for LzRansSuperCodecScratch {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LzRansSuperCodecScratch {
+    /// Allocates reusable hash-chain and sub-stream buffers once for repeated
+    /// calls to [`LzRansSuperCodec::encode_with_scratch`].
+    pub fn new() -> Self {
+        Self {
+            head: vec![LZ_NONE; LZ_HASH_SIZE],
+            prev: vec![LZ_NONE; LZ_WINDOW],
+            byte_deltas: Vec::new(),
+            planar: Vec::new(),
+            lit_lens: Vec::new(),
+            literals: Vec::new(),
+            match_lens: Vec::new(),
+            dist_lo: Vec::new(),
+            dist_hi: Vec::new(),
+        }
+    }
+}
+
 /// Hybrid LZ77 + Multi-Stream 32-Bit rANS + MDL Optimal Mode Selector.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct LzRansSuperCodec;
@@ -386,6 +426,18 @@ impl LzRansSuperCodec {
     /// Encode `input` by evaluating candidate modes under Minimum Description Length (MDL)
     /// and returning the strictly smallest wire payload.
     pub fn encode(input: &[u8]) -> SuperCodecResult {
+        let mut scratch = LzRansSuperCodecScratch::new();
+        Self::encode_with_scratch(input, &mut scratch)
+    }
+
+    /// Encode `input` under MDL using a caller-supplied [`LzRansSuperCodecScratch`]
+    /// workspace to eliminate per-call heap allocations on high-frequency frames.
+    ///
+    /// Produces byte-for-byte identical output to [`LzRansSuperCodec::encode`].
+    pub fn encode_with_scratch(
+        input: &[u8],
+        scratch: &mut LzRansSuperCodecScratch,
+    ) -> SuperCodecResult {
         let raw_len = input.len();
 
         // Candidate 0: Mode 0 (RawBypass) — `[0x00][raw]`.
@@ -417,14 +469,19 @@ impl LzRansSuperCodec {
         }
 
         // Candidate 2a: Mode 2 (DeltaZigZagRans, stride-1 byte delta) — `[0x02][rans_bytes]`.
-        let mut byte_deltas = Vec::with_capacity(raw_len);
+        scratch.byte_deltas.clear();
+        if scratch.byte_deltas.capacity() < raw_len {
+            scratch
+                .byte_deltas
+                .reserve(raw_len - scratch.byte_deltas.capacity());
+        }
         let mut prev = 0u8;
         for &b in input {
             let diff = b.wrapping_sub(prev) as i8;
-            byte_deltas.push(zigzag_encode_i8(diff));
+            scratch.byte_deltas.push(zigzag_encode_i8(diff));
             prev = b;
         }
-        let delta_r1 = AdaptiveRansCodec::encode(&byte_deltas);
+        let delta_r1 = AdaptiveRansCodec::encode(&scratch.byte_deltas);
         if delta_r1.compressed && 1 + delta_r1.bytes.len() < best_wire.len() {
             let mut w = Vec::with_capacity(1 + delta_r1.bytes.len());
             w.push(SuperCodecMode::DeltaZigZagRans as u8);
@@ -437,17 +494,18 @@ impl LzRansSuperCodec {
         // Captures smooth 16-bit numeric quotes/telemetry where adjacent bytes belong to lo/hi lanes.
         if raw_len >= 32 && raw_len.is_multiple_of(2) {
             let samples = raw_len / 2;
-            let mut planar = vec![0u8; raw_len];
+            scratch.planar.clear();
+            scratch.planar.resize(raw_len, 0);
             let mut prev_val: i16 = 0;
             for i in 0..samples {
                 let val = i16::from_le_bytes([input[2 * i], input[2 * i + 1]]);
                 let diff = val.wrapping_sub(prev_val);
                 let zz = zigzag_encode_i16(diff);
-                planar[i] = (zz & 0xFF) as u8;
-                planar[samples + i] = (zz >> 8) as u8;
+                scratch.planar[i] = (zz & 0xFF) as u8;
+                scratch.planar[samples + i] = (zz >> 8) as u8;
                 prev_val = val;
             }
-            let delta_r2 = AdaptiveRansCodec::encode(&planar);
+            let delta_r2 = AdaptiveRansCodec::encode(&scratch.planar);
             if delta_r2.compressed && 2 + delta_r2.bytes.len() < best_wire.len() {
                 let mut w = Vec::with_capacity(2 + delta_r2.bytes.len());
                 w.push(SuperCodecMode::DeltaZigZagRans as u8);
@@ -459,7 +517,7 @@ impl LzRansSuperCodec {
         }
 
         // Candidate 3: Mode 3 (Lz77MultiRans) — `[0x03][orig_len: u32][s0_len: u32][s0]...[s4_len: u32][s4]`.
-        if let Some(lz_wire) = Self::encode_lz77_multi_rans(input) {
+        if let Some(lz_wire) = Self::encode_lz77_multi_rans_with_scratch(input, scratch) {
             if lz_wire.len() < best_wire.len() {
                 best_mode = SuperCodecMode::Lz77MultiRans;
                 best_wire = lz_wire;
@@ -476,21 +534,53 @@ impl LzRansSuperCodec {
     }
 
     /// Encode `input` with 16 KiB hash-chain lazy LZ77 split into 5 rANS-coded sub-streams:
-    /// `s0 = flags_bits`, `s1 = literals`, `s2 = match_lens`, `s3 = dist_lo`, `s4 = dist_hi`.
-    fn encode_lz77_multi_rans(input: &[u8]) -> Option<Vec<u8>> {
+    /// `s0 = lit_lens`, `s1 = literals`, `s2 = match_lens`, `s3 = dist_lo`, `s4 = dist_hi`.
+    fn encode_lz77_multi_rans_with_scratch(
+        input: &[u8],
+        scratch: &mut LzRansSuperCodecScratch,
+    ) -> Option<Vec<u8>> {
         let n = input.len();
         if n > u32::MAX as usize {
             return None;
         }
 
-        let mut head = vec![LZ_NONE; LZ_HASH_SIZE];
-        let mut prev = vec![LZ_NONE; LZ_WINDOW];
+        if scratch.head.len() != LZ_HASH_SIZE {
+            scratch.head.resize(LZ_HASH_SIZE, LZ_NONE);
+        }
+        scratch.head.fill(LZ_NONE);
+        if scratch.prev.len() != LZ_WINDOW {
+            scratch.prev.resize(LZ_WINDOW, LZ_NONE);
+        }
+        scratch.prev[..n.min(LZ_WINDOW)].fill(LZ_NONE);
 
-        let mut lit_lens: Vec<u8> = Vec::with_capacity(n / 8);
-        let mut literals: Vec<u8> = Vec::with_capacity(n / 2);
-        let mut match_lens: Vec<u8> = Vec::with_capacity(n / 8);
-        let mut dist_lo: Vec<u8> = Vec::with_capacity(n / 8);
-        let mut dist_hi: Vec<u8> = Vec::with_capacity(n / 8);
+        scratch.lit_lens.clear();
+        scratch.literals.clear();
+        scratch.match_lens.clear();
+        scratch.dist_lo.clear();
+        scratch.dist_hi.clear();
+        if scratch.lit_lens.capacity() < n / 8 {
+            scratch.lit_lens.reserve(n / 8 - scratch.lit_lens.capacity());
+        }
+        if scratch.literals.capacity() < n / 2 {
+            scratch.literals.reserve(n / 2 - scratch.literals.capacity());
+        }
+        if scratch.match_lens.capacity() < n / 8 {
+            scratch.match_lens.reserve(n / 8 - scratch.match_lens.capacity());
+        }
+        if scratch.dist_lo.capacity() < n / 8 {
+            scratch.dist_lo.reserve(n / 8 - scratch.dist_lo.capacity());
+        }
+        if scratch.dist_hi.capacity() < n / 8 {
+            scratch.dist_hi.reserve(n / 8 - scratch.dist_hi.capacity());
+        }
+
+        let head = &mut scratch.head;
+        let prev = &mut scratch.prev;
+        let lit_lens = &mut scratch.lit_lens;
+        let literals = &mut scratch.literals;
+        let match_lens = &mut scratch.match_lens;
+        let dist_lo = &mut scratch.dist_lo;
+        let dist_hi = &mut scratch.dist_hi;
         let mut pending_lits: usize = 0;
 
         let mut rep_dist: [usize; 3] = [1, 4, 8];
@@ -590,14 +680,14 @@ impl LzRansSuperCodec {
         };
 
         while pos < n {
-            let (best_len, best_dist) = find_best(pos, &head, &prev, rep_dist);
-            insert_pos(pos, &mut head, &mut prev);
+            let (best_len, best_dist) = find_best(pos, head, prev, rep_dist);
+            insert_pos(pos, head, prev);
 
             if best_len >= LZ_MIN_MATCH {
                 // Lazy lookahead at `pos + 1` when current match is short/medium.
                 let mut use_lazy_literal = false;
                 if best_len < LZ_LAZY_THRESHOLD && pos + 1 + LZ_MIN_MATCH <= n {
-                    let (next_len, next_dist) = find_best(pos + 1, &head, &prev, rep_dist);
+                    let (next_len, next_dist) = find_best(pos + 1, head, prev, rep_dist);
                     if next_len >= best_len + 2
                         || (next_len == best_len + 1
                             && next_dist < best_dist
@@ -652,7 +742,7 @@ impl LzRansSuperCodec {
                     clamped_len.min(16)
                 };
                 for step in 1..insert_limit {
-                    insert_pos(pos + step, &mut head, &mut prev);
+                    insert_pos(pos + step, head, prev);
                 }
                 pos += clamped_len;
             } else {
@@ -677,11 +767,11 @@ impl LzRansSuperCodec {
             return None;
         }
 
-        let s0 = encode_compact_substream(&lit_lens);
-        let s1 = encode_compact_substream(&literals);
-        let s2 = encode_compact_substream(&match_lens);
-        let s3 = encode_compact_substream(&dist_lo);
-        let s4 = encode_compact_substream(&dist_hi);
+        let s0 = encode_compact_substream(lit_lens);
+        let s1 = encode_compact_substream(literals);
+        let s2 = encode_compact_substream(match_lens);
+        let s3 = encode_compact_substream(dist_lo);
+        let s4 = encode_compact_substream(dist_hi);
 
         let total = 1 + 4 + 12 + s0.len() + s1.len() + s2.len() + s3.len() + s4.len();
         let mut wire = Vec::with_capacity(total);
@@ -2649,6 +2739,52 @@ mod tests {
             if !buf.is_empty() {
                 buf[0] = buf[0].wrapping_add(1);
             }
+        }
+    }
+
+    #[test]
+    fn test_b5_supercodec_encode_with_scratch_equivalence_across_all_modes() {
+        let mut rng = ChaCha20Rng::seed_from_u64(0x5C4A_7C41);
+
+        // 1. Random incompressible (Mode 0 RawBypass)
+        let mut random_buf = vec![0u8; 4096];
+        rng.fill_bytes(&mut random_buf);
+
+        // 2. Skewed AI logprobs (Mode 1 Order0Rans)
+        let mut logprobs = Vec::with_capacity(4096);
+        for _ in 0..4096 {
+            let r = rng.next_u32() % 100;
+            logprobs.push(if r < 85 { 0 } else if r < 95 { 1 } else { 2 });
+        }
+
+        // 3. Smooth i16 planar delta series (Mode 2 DeltaZigZagRans planar)
+        let mut i16_series = Vec::with_capacity(4096);
+        let mut px: i16 = 12_000;
+        for _ in 0..2048 {
+            px = px.wrapping_add(((rng.next_u32() % 5) as i16) - 2);
+            i16_series.extend_from_slice(&px.to_le_bytes());
+        }
+
+        // 4. Structured repetitive JSON (Mode 3 Lz77MultiRans)
+        let json = br#"{"agent":"cursor","op":"edit","file":"crates/wsp-transport/src/hyper_frontier.rs","ok":true}"#.repeat(40);
+
+        // 5. Tiny + empty inputs
+        let tiny = b"hi".to_vec();
+        let empty = Vec::new();
+
+        let mut scratch = LzRansSuperCodecScratch::new();
+        for (idx, payload) in [&json, &random_buf, &logprobs, &i16_series, &tiny, &empty, &json]
+            .into_iter()
+            .enumerate()
+        {
+            let expected = LzRansSuperCodec::encode(payload);
+            let actual = LzRansSuperCodec::encode_with_scratch(payload, &mut scratch);
+            assert_eq!(actual.mode, expected.mode, "mode mismatch on case {idx}");
+            assert_eq!(actual.raw_len, expected.raw_len, "raw_len mismatch on case {idx}");
+            assert_eq!(actual.wire_len, expected.wire_len, "wire_len mismatch on case {idx}");
+            assert_eq!(actual.wire, expected.wire, "wire mismatch on case {idx}");
+            let dec = LzRansSuperCodec::decode(&actual.wire, payload.len()).unwrap();
+            assert_eq!(&dec, payload);
         }
     }
 }

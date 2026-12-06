@@ -2044,10 +2044,8 @@ dependencies = [
  "sha2",
  "thiserror",
  "tokio",
- "wsp-scheduler",
  "wsp-sec",
  "wsp-varint",
- "wsp-wire",
 ]
 
 [[package]]

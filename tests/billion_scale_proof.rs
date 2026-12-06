@@ -1376,10 +1376,12 @@ async fn test_billion_scale_verification_and_wsp_vs_https_proof() {
     );
 
     // Check 3 & 4: Fail-closed QUIC X25519MLKEM768 vs rejected classical-only X25519 QUIC peer
-    let mut race_limits = Limits::default();
-    race_limits.batch_deadline_ms = 0;
-    race_limits.max_client_queue_bytes = 8 * 1024 * 1024;
-    race_limits.max_concurrent_streams = 256;
+    let race_limits = Limits {
+        batch_deadline_ms: 0,
+        max_client_queue_bytes: 8 * 1024 * 1024,
+        max_concurrent_streams: 256,
+        ..Default::default()
+    };
     let race_auth = AuthManager::new_phase0_fixture();
     let race_engine = WspEngine::new(
         Storage::open_in_memory().expect("in-memory sqlite"),

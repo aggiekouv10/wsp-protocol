@@ -11,6 +11,8 @@
 //! Every entry point is wrapped in `std::panic::catch_unwind` so Rust panics NEVER
 //! unwind across the C ABI boundary.
 
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use crate::auth::{derive_frame_mac_key, AuthManager, TokenAlg};
 use crate::bindings::quic::QuicWspClient;
 use crate::bindings::ClientStreamItem;
@@ -553,8 +555,8 @@ pub extern "C" fn wsp_frame_mac_verify(
 }
 
 /// 11. Run a real post-quantum cryptographic self-check:
-/// mints & verifies BOTH a FIPS 204 `ML-DSA-65` capability token AND a
-/// `Hybrid-Ed25519-ML-DSA-65` capability token (plus verifies tamper rejection).
+///     mints & verifies BOTH a FIPS 204 `ML-DSA-65` capability token AND a
+///     `Hybrid-Ed25519-ML-DSA-65` capability token (plus verifies tamper rejection).
 ///
 /// Returns `1` on pass, `-4` on cryptographic failure.
 #[no_mangle]
@@ -670,12 +672,13 @@ fn decode_std_base64(input: &[u8]) -> Option<Vec<u8>> {
         .copied()
         .filter(|b| !b.is_ascii_whitespace())
         .collect();
-    if clean.is_empty() || clean.len() % 4 != 0 {
+    if clean.is_empty() || !clean.len().is_multiple_of(4) {
         return None;
     }
 
     let mut out = Vec::with_capacity((clean.len() / 4) * 3);
-    for (idx, chunk) in clean.chunks_exact(4).enumerate() {
+    let (chunks, _rem) = clean.as_chunks::<4>();
+    for (idx, chunk) in chunks.iter().enumerate() {
         let is_last = (idx + 1) * 4 == clean.len();
         let a = b64_val(chunk[0])?;
         let b = b64_val(chunk[1])?;
@@ -716,7 +719,7 @@ fn parse_ca_certs_der_or_pem(input: &[u8]) -> Option<Vec<CertificateDer<'static>
             while let Some(start) = rest.find(BEGIN_MARKER) {
                 let after_begin = &rest[start + BEGIN_MARKER.len()..];
                 let end = after_begin.find(END_MARKER)?;
-                let der = decode_std_base64(after_begin[..end].as_bytes())?;
+                let der = decode_std_base64(&after_begin.as_bytes()[..end])?;
                 if der.is_empty() {
                     return None;
                 }
@@ -830,7 +833,7 @@ struct FfiClientTlsInfo<'a> {
 }
 
 /// 12. Return the WSP C-ABI capability bitflags (`0x3F`):
-/// `WSP_CAP_CODEC | WSP_CAP_PQ_TOKENS | WSP_CAP_QUIC_CLIENT | WSP_CAP_BATCH_DELTA | WSP_CAP_WSP_TP | WSP_CAP_HYPER_FRONTIER`.
+///     `WSP_CAP_CODEC | WSP_CAP_PQ_TOKENS | WSP_CAP_QUIC_CLIENT | WSP_CAP_BATCH_DELTA | WSP_CAP_WSP_TP | WSP_CAP_HYPER_FRONTIER`.
 #[no_mangle]
 pub extern "C" fn wsp_abi_capabilities() -> u64 {
     WSP_CAP_CODEC
@@ -1032,7 +1035,7 @@ pub extern "C" fn wsp_client_invoke_action(
 }
 
 /// 16. Subscribe to `quotes` on the live `wsp/1` QUIC connection, receive/reassemble the
-/// initial `Snapshot`, and serialize `SnapshotMsg` JSON into `out_json_buf`.
+///     initial `Snapshot`, and serialize `SnapshotMsg` JSON into `out_json_buf`.
 ///
 /// Returns bytes written (`>= 0`), or negative `WSP_ERR_*` code.
 #[no_mangle]
@@ -1190,9 +1193,11 @@ pub extern "C" fn wsp_tp_server_start(
             return std::ptr::null_mut();
         };
 
-        let mut cfg = WspTpConfig::default();
-        cfg.fec_enabled = fec_enabled != 0;
-        cfg.coalescing = coalescing != 0;
+        let cfg = WspTpConfig {
+            fec_enabled: fec_enabled != 0,
+            coalescing: coalescing != 0,
+            ..Default::default()
+        };
 
         // Bind and spawn server background tasks directly on the shared `FFI_RUNTIME`
         // so the UDP listener stays alive across all subsequent FFI calls.
@@ -1212,7 +1217,7 @@ pub extern "C" fn wsp_tp_server_start(
 }
 
 /// 19. Write the bound UTF-8 `"ip:port"` address of a live `WSP-TP` server into `out_utf8`
-/// (NOT null-terminated).
+///     (NOT null-terminated).
 ///
 /// Returns byte length written (`>= 0`), `-1` (null ptr), or `-2` (`out_cap` too small).
 #[no_mangle]
@@ -1277,11 +1282,13 @@ pub extern "C" fn wsp_tp_client_connect(
         };
         let timeout = Duration::from_millis(effective_timeout_ms as u64);
 
-        let mut cfg = WspTpConfig::default();
-        cfg.fec_enabled = fec_enabled != 0;
-        cfg.coalescing = coalescing != 0;
-        cfg.handshake_timeout_ms = effective_timeout_ms as u64;
-        cfg.op_timeout_ms = effective_timeout_ms as u64;
+        let cfg = WspTpConfig {
+            fec_enabled: fec_enabled != 0,
+            coalescing: coalescing != 0,
+            handshake_timeout_ms: effective_timeout_ms as u64,
+            op_timeout_ms: effective_timeout_ms as u64,
+            ..Default::default()
+        };
 
         let res = block_on_ffi(async move {
             tokio::time::timeout(timeout, WspTpClient::connect(server_sa, cfg)).await
@@ -1438,7 +1445,7 @@ struct FfiPqRatchetSelfTest {
 }
 
 /// 25. Encode bytes with `LzRansSuperCodec` (MDL-optimal selection across `RawBypass=0`,
-/// `Order0Rans=1`, `DeltaZigZagRans=2`, `Lz77MultiRans=3`).
+///     `Order0Rans=1`, `DeltaZigZagRans=2`, `Lz77MultiRans=3`).
 ///
 /// Writes the selected mode (`0..=3`) to `*out_mode` if `out_mode` is non-null.
 /// Returns wire byte length (`>= 0`), or `-1` (null ptr), `-2` (cap too small), `-3` (invalid input).
@@ -1526,7 +1533,7 @@ pub extern "C" fn wsp_privacy_quantize_len(
 }
 
 /// 28. Pad `payload` into a Padmé-Geodesic privacy frame `[u16 LE orig_len][payload][0x00 padding]`
-/// of exact quantized length `wsp_privacy_quantize_len(payload_len + 2, k_min_shift, sig_bits)`.
+///     of exact quantized length `wsp_privacy_quantize_len(payload_len + 2, k_min_shift, sig_bits)`.
 ///
 /// Returns padded byte length (`>= 0`), or `-1` (null ptr), `-2` (cap too small),
 /// `-3` (payload > 65535 bytes or invalid length).
@@ -1711,7 +1718,7 @@ pub extern "C" fn wsp_ai_decode_token(
 }
 
 /// 32. Run a live 3-epoch `PqDoubleRatchetPeer` (`X25519 + NIST FIPS 203 ML-KEM-768` + AES-256-GCM)
-/// Alice<->Bob self-test with active Epoch-1 `CompromisedStateSnapshot` exfiltration, proving:
+///     Alice<->Bob self-test with active Epoch-1 `CompromisedStateSnapshot` exfiltration, proving:
 /// - Forward Secrecy (Epoch 0 and past Epoch 1 ciphertexts remain unbreakable),
 /// - Compromise Reality (unhealed Epoch 1 symmetric-only message is exposed to stolen state),
 /// - 1-Step Post-Compromise Quantum Self-Healing (Epoch 2 PQ ratchet & follow-up are unbreakable),

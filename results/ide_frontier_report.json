@@ -9,25 +9,25 @@
   },
   "fair_iw10_vs_quic": {
     "clean": {
-      "quic_p99_ms": 205.6482,
-      "quic_wall_ms": 205.8162,
-      "quic_wire_bytes": 100402,
+      "quic_p99_ms": 248.1857,
+      "quic_wall_ms": 248.38070000000002,
+      "quic_wire_bytes": 100538,
       "scenario": "clean-30ms-0pct-iw10",
-      "speedup_factor": 1.3218936659430436,
-      "wsp_p99_ms": 52.655,
-      "wsp_wall_ms": 155.698,
+      "speedup_factor": 1.597518251649257,
+      "wsp_p99_ms": 62.411,
+      "wsp_wall_ms": 155.47910000000002,
       "wsp_wire_bytes": 100440
     },
     "lossy": {
-      "p99_speedup_factor": 8.175514195637403,
-      "quic_p99_ms": 2875.8433999999997,
-      "quic_wall_ms": 2875.9519999999998,
-      "quic_wire_bytes": 123397,
+      "p99_speedup_factor": 10.661236742126025,
+      "quic_p99_ms": 2640.6071,
+      "quic_wall_ms": 2640.7375,
+      "quic_wire_bytes": 117179,
       "scenario": "lossy-100ms-3pct-burst-iw10",
-      "speedup_factor": 4.825675438043065,
-      "wsp_p99_ms": 351.763,
-      "wsp_wall_ms": 595.9688,
-      "wsp_wire_bytes": 184600
+      "speedup_factor": 5.303628255222063,
+      "wsp_p99_ms": 247.683,
+      "wsp_wall_ms": 497.9115,
+      "wsp_wire_bytes": 157708
     },
     "matched_iw_bytes": 12000
   },
@@ -43,7 +43,7 @@
     "uncoded_stall_prob": 0.17284081479061664
   },
   "pq_tcp_fallback_verified": {
-    "fallback_connect_ms": 128.2405,
+    "fallback_connect_ms": 135.9961,
     "kem": "X25519+ML-KEM-768 (FIPS 203 aws-lc-rs)",
     "passed": true,
     "pq_encrypted": true,
@@ -61,13 +61,13 @@
     "zero_stale_leaks": true
   },
   "suite": "wsp_tp_ide_frontier_and_fair_iw10",
-  "total_wall_ms": 8414.6153,
+  "total_wall_ms": 8836.7839,
   "verified_checks_50b": {
     "adversarial_fuzz_inputs": 100000,
     "adversarial_panics": 0,
-    "checks_per_sec": 19096524603.70303,
-    "checksum_hex": "0x0000000000000000",
-    "elapsed_ms": 2618.2826999999997,
+    "checks_per_sec": 16030266364.785295,
+    "checksum_hex": "0x63f929ba4b0d9169",
+    "elapsed_ms": 3119.1059999999998,
     "kernel_checks": 50000000000,
     "total_checks": 50000100000,
     "worker_threads": 32

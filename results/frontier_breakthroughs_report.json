@@ -207,23 +207,23 @@
   ],
   "experiment_5_25b_verification_and_fuzz": {
     "adversarial_corrupt_decodes": 0,
-    "adversarial_fuzz_elapsed_ms": 8.9528,
+    "adversarial_fuzz_elapsed_ms": 8.0024,
     "adversarial_fuzz_inputs": 100000,
     "adversarial_ooms": 0,
     "adversarial_panics": 0,
-    "checks_per_sec": 2833339179.4331226,
+    "checks_per_sec": 2622766762.3762884,
     "checksum_hex": "0x15f07a65eb6691f1",
     "ge_hmm_checks": 10000000000,
-    "ge_hmm_elapsed_ms": 5295.0514,
+    "ge_hmm_elapsed_ms": 5678.0386,
     "h_gdvc_checks": 10000000000,
-    "h_gdvc_elapsed_ms": 2893.0644,
+    "h_gdvc_elapsed_ms": 3219.3426,
     "rlnc_and_rans_checks": 5000000000,
-    "rlnc_and_rans_elapsed_ms": 626.4766000000001,
-    "total_elapsed_ms": 8823.546499999999,
+    "rlnc_and_rans_elapsed_ms": 626.5721,
+    "total_elapsed_ms": 9531.957,
     "total_formula_checks": 25000100000,
     "worker_threads": 32
   },
   "safe_rust_forbid_unsafe": true,
   "suite": "wsp_tp_frontier_mathematical_breakthroughs",
-  "total_wall_ms": 8840.142399999999
+  "total_wall_ms": 9548.857899999999
 }

@@ -798,13 +798,29 @@ fn test_capability_tokens_ring_hmac_eddsa_replay_and_hkdf() {
         ..bad_aud_claims
     };
     let good_tok = auth.mint_token_with_claims(&good_claims).unwrap();
-    // Tamper signature -> must fail and NOT insert shared_jti
+    // Tamper signature -> must fail and NOT insert shared_jti.
+    // Both final-char mutation (testing RFC 4648 §3.5 canonical trailing pad bits even for 'A'<->'B')
+    // and interior signature byte mutation must be rejected deterministically.
     let mut tampered = good_tok.clone();
     let last_ch = if tampered.ends_with('A') { 'B' } else { 'A' };
     tampered.pop();
     tampered.push(last_ch);
     assert_eq!(
         auth.verify_capability_token(&tampered, None)
+            .unwrap_err()
+            .code,
+        ErrorCode::Unauthorized
+    );
+    let mut interior_tampered = good_tok.clone().into_bytes();
+    let idx = interior_tampered.len() - 3;
+    interior_tampered[idx] = if interior_tampered[idx] == b'A' {
+        b'B'
+    } else {
+        b'A'
+    };
+    let interior_tampered = String::from_utf8(interior_tampered).unwrap();
+    assert_eq!(
+        auth.verify_capability_token(&interior_tampered, None)
             .unwrap_err()
             .code,
         ErrorCode::Unauthorized
@@ -927,8 +943,10 @@ async fn test_tls_ecdsa_p256_14day_and_keying_material() {
 async fn test_priority_queue_preemption_chunking_and_revocation_purge() {
     let storage = Storage::open_in_memory().unwrap();
     let auth = AuthManager::new_phase0_fixture();
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let engine = WspEngine::new(storage, auth.clone(), limits.clone(), "v1-epoch-1");
     let p0 = AuthManager::principal_for(0);
 
@@ -1181,8 +1199,8 @@ async fn test_gate2_m1_repairs_sessions_scopes_causality_seq_and_raw_mac() {
     assert_eq!(labels[0], "Reset");
     assert_eq!(labels[1], "Heartbeat");
     assert_eq!(labels[2], "ActionStatus");
-    for i in 3..(3 + chunks.len()) {
-        assert_eq!(labels[i], "SnapshotChunk");
+    for label in labels.iter().skip(3).take(chunks.len()) {
+        assert_eq!(*label, "SnapshotChunk");
     }
     assert_eq!(*labels.last().unwrap(), "Patch");
 

@@ -28,8 +28,10 @@ fn make_engine_mem(limits: Limits) -> (WspEngine, LabTlsMaterial) {
 ///    across the snapshot-to-live boundary.
 #[tokio::test]
 async fn test_snapshot_to_patch_race_all_bindings() {
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 5;
+    let limits = Limits {
+        batch_deadline_ms: 5,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
 
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
@@ -156,8 +158,10 @@ async fn test_durable_actions_and_restart_reconciliation() {
     let db_path = tmp_dir.join(format!("wsp_fault_actions_{}.db", now_ms()));
     let _ = std::fs::remove_file(&db_path);
 
-    let mut limits = Limits::default();
-    limits.max_operation_records = 3; // Small cap to prove ledger-full rejects without eviction!
+    let limits = Limits {
+        max_operation_records: 3, // Small cap to prove ledger-full rejects without eviction!
+        ..Default::default()
+    };
     let tls = LabTlsMaterial::generate();
 
     // --- Phase A: Before server restart ---
@@ -339,9 +343,11 @@ async fn test_durable_actions_and_restart_reconciliation() {
 /// 3. Replay expiry & epoch mismatch -> explicit RESET followed by fresh snapshot.
 #[tokio::test]
 async fn test_replay_expiry_triggers_explicit_reset() {
-    let mut limits = Limits::default();
-    limits.max_replay_events = 5;
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        max_replay_events: 5,
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -404,8 +410,10 @@ async fn test_replay_expiry_triggers_explicit_reset() {
 /// 4. Revoked subscriptions, queued private output invalidation, commit-time revocation, and tenant isolation.
 #[tokio::test]
 async fn test_revocation_invalidation_and_tenant_isolation() {
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 200; // Deliberate 200ms window to queue private updates before send admission
+    let limits = Limits {
+        batch_deadline_ms: 200, // Deliberate 200ms window to queue private updates before send admission
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -557,9 +565,11 @@ async fn test_revocation_invalidation_and_tenant_isolation() {
 /// 5. Bounded per-client queues, frame-size limits, JSON depth limits, and optional/required extension rules.
 #[tokio::test]
 async fn test_bounded_queues_limits_and_extensions() {
-    let mut limits = Limits::default();
-    limits.max_client_queue_bytes = 600; // Tiny queue to trigger deliberate QUEUE_OVERFLOW
-    limits.batch_deadline_ms = 50;
+    let limits = Limits {
+        max_client_queue_bytes: 600, // Tiny queue to trigger deliberate QUEUE_OVERFLOW
+        batch_deadline_ms: 50,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -1471,8 +1481,10 @@ fn test_export_wire_conformance_vectors() {
 async fn test_v1_quic_binary_delta_deflate_and_mac() {
     use wsp::contract::Capabilities;
 
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -1594,8 +1606,10 @@ async fn test_v1_quic_1rtt_pipelined_resume_and_preauth_invoke_rejection() {
         WIRE_VERSION_V1,
     };
 
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -1712,8 +1726,10 @@ async fn test_v1_quic_1rtt_pipelined_resume_and_preauth_invoke_rejection() {
 async fn test_v1_wss_bin_dual_mode_chunking_and_revocation() {
     use wsp::contract::Capabilities;
 
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 100; // deliberate window to verify synchronous revocation purge
+    let limits = Limits {
+        batch_deadline_ms: 100, // deliberate window to verify synchronous revocation purge
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let ws_srv = start_ws_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -1809,8 +1825,10 @@ async fn test_v1_webtransport_extended_connect_uni_bi_and_inband_auth() {
     use wsp::bindings::webtransport::{start_webtransport_server, WebTransportClient};
     use wsp::contract::Capabilities;
 
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let wt_srv = start_webtransport_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -2152,8 +2170,10 @@ async fn test_v1_decompression_bomb_and_snapshot_chunk_reassembly_on_wire() {
     use wsp::codec::deflate::DeflateStreamEncoder;
     use wsp::contract::{Capabilities, WireFrameV1, FLAG_COMPRESSED, WIRE_VERSION_V1};
 
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await
@@ -2261,8 +2281,10 @@ async fn test_v1_bulk_vs_interactive_isolation_and_contention() {
         .copied()
         .expect("quic-wsp-iso present");
 
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     // Seed large quote table (> 16 KiB) so bulk subscribers trigger multi-chunk Snapshot bursts.
     for i in 0..160 {
@@ -2385,8 +2407,10 @@ async fn test_v1_webtransport_1rtt_pipelined_mac_race_and_r1_recovery() {
     use wsp::bindings::webtransport::{start_webtransport_server, WebTransportClient};
     use wsp::contract::Capabilities;
 
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine_mem(limits.clone());
     for i in 1..=3u64 {
         engine

@@ -1,7 +1,7 @@
 {
   "chaos_1_hard_cut_failover": {
     "dropped_connections": 0,
-    "failover_ms": 0.192,
+    "failover_ms": 601.3276,
     "pq_encrypted_all_paths": true,
     "requests_exact": 50,
     "requests_total": 50,
@@ -11,8 +11,8 @@
     "dropped_connections": 0,
     "pod_a_requests": 10,
     "pod_b_resumed_requests": 10,
-    "pod_failover_ms": 1.2914999999999999,
-    "ticket_bytes": 96,
+    "pod_failover_ms": 2.0217,
+    "ticket_bytes": 100,
     "ticket_resumptions": 1
   },
   "chaos_3_network_torture": {
@@ -42,12 +42,12 @@
   },
   "safe_rust_forbid_unsafe": true,
   "suite": "wsp_tp_google_scale_chaos_immortal_http",
-  "total_wall_ms": 5263.1297,
+  "total_wall_ms": 6638.3739000000005,
   "verified_checks_100b": {
     "adversarial_inputs": 250000,
-    "checks_per_sec": 56387249746.96285,
+    "checks_per_sec": 50771980963.39796,
     "checksum_hex": "0xd04eaae958d619f2",
-    "elapsed_ms": 1773.455,
+    "elapsed_ms": 1969.5952000000002,
     "kernel_checks": 100000000000,
     "total_checks": 100000250000,
     "worker_threads": 32

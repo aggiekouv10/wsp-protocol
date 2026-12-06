@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "wsp-protocol"
 version = "1.0.0"
 description = "Zero-dependency Python 3 ctypes SDK for the WSP (wsp/1) native C-ABI and Post-Quantum QUIC client"
-readme = "../README.md"
+readme = "README.md"
 license = { text = "MIT OR Apache-2.0" }
 requires-python = ">=3.9"
 authors = [

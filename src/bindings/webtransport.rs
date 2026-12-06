@@ -56,6 +56,12 @@ const PRIO_UNSET: i32 = i32::MIN;
 #[derive(Clone)]
 pub struct StreamPriorityHandle(Arc<AtomicI32>);
 
+impl Default for StreamPriorityHandle {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl StreamPriorityHandle {
     pub fn new() -> Self {
         Self(Arc::new(AtomicI32::new(PRIO_UNSET)))
@@ -823,7 +829,7 @@ impl Drop for WtPreauthGuard {
 }
 
 enum H3WtEvent {
-    Bidi(QuinnH3BidiStream),
+    Bidi(Box<QuinnH3BidiStream>),
     Uni(SessionId, BufRecvStream<QuinnH3RecvStream, Bytes>),
     Closed,
 }
@@ -867,7 +873,7 @@ pub async fn handle_h3_wt_connection(
                 return Poll::Ready(Ok(H3WtEvent::Uni(sid, uni)));
             }
             match h3_conn.poll_accept_request_stream(cx) {
-                Poll::Ready(Ok(Some(bidi))) => Poll::Ready(Ok(H3WtEvent::Bidi(bidi))),
+                Poll::Ready(Ok(Some(bidi))) => Poll::Ready(Ok(H3WtEvent::Bidi(Box::new(bidi)))),
                 Poll::Ready(Ok(None)) => Poll::Ready(Ok(H3WtEvent::Closed)),
                 Poll::Ready(Err(e)) => Poll::Ready(Err(e)),
                 Poll::Pending => {
@@ -908,7 +914,7 @@ pub async fn handle_h3_wt_connection(
                     .map(|(&k, _)| k)
                     .collect();
 
-                let fs = FrameStream::new(BufRecvStream::new(bidi));
+                let fs = FrameStream::new(BufRecvStream::new(*bidi));
                 let mut resolver = h3_conn.create_resolver(fs);
                 let eng = engine.clone();
                 let diag = tls_diag.clone();
@@ -1031,6 +1037,7 @@ async fn write_wt_v1_error(
     let _ = stream.shutdown().await;
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn open_wt_uni_and_send(
     conn: &quinn::Connection,
     session_id: SessionId,

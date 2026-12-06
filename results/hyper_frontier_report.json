@@ -116,19 +116,19 @@
   },
   "experiment_5_30b_verification_and_fuzz": {
     "adversarial_corrupt_decodes": 0,
-    "adversarial_fuzz_elapsed_ms": 2.0300000000000002,
+    "adversarial_fuzz_elapsed_ms": 2.5214,
     "adversarial_fuzz_inputs": 100000,
     "adversarial_ooms": 0,
     "adversarial_panics": 0,
-    "checks_per_sec": 5784677400.896803,
+    "checks_per_sec": 5537332971.291406,
     "checksum_hex": "0xa3fc633f5611b1bc",
     "codec_and_pad_byte_checks": 5000000000,
-    "codec_and_pad_elapsed_ms": 176.0449,
+    "codec_and_pad_elapsed_ms": 173.0051,
     "kalman_and_shannon_checks": 10000000000,
-    "kalman_and_shannon_elapsed_ms": 2806.8181999999997,
+    "kalman_and_shannon_elapsed_ms": 2937.9137,
     "privacy_shaper_checks": 15000000000,
-    "privacy_shaper_elapsed_ms": 2201.238,
-    "total_elapsed_ms": 5186.1319,
+    "privacy_shaper_elapsed_ms": 2304.3474,
+    "total_elapsed_ms": 5417.7887,
     "total_verified_checks": 30000100000,
     "worker_threads": 32
   },
@@ -244,5 +244,5 @@
   ],
   "safe_rust_forbid_unsafe": true,
   "suite": "wsp_tp_hyper_frontier_breakthroughs",
-  "total_wall_ms": 5224.032399999999
+  "total_wall_ms": 5455.4799
 }

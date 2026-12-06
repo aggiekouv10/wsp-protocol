@@ -297,7 +297,7 @@ async fn probe_2_deflate_bombs_dynamic_huffman_and_bypass_sequences() {
         let len: u16 = 60_000;
         stored_bomb.extend_from_slice(&len.to_le_bytes());
         stored_bomb.extend_from_slice(&(!len).to_le_bytes());
-        stored_bomb.extend(std::iter::repeat(b'X').take(len as usize));
+        stored_bomb.extend(std::iter::repeat_n(b'X', len as usize));
     }
     assert_eq!(
         deflate_frame_decompress(&stored_bomb, 262_144).unwrap_err().code,
@@ -389,8 +389,10 @@ async fn probe_2_deflate_bombs_dynamic_huffman_and_bypass_sequences() {
 
 #[tokio::test]
 async fn probe_3_token_crypto_reflection_preauth_and_live_wire_bombs() {
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine(limits.clone());
 
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
@@ -840,8 +842,10 @@ async fn probe_3_token_crypto_reflection_preauth_and_live_wire_bombs() {
 /// breaking both `CompressionMode::None` resumes and subsequent `auth_mac=true` RPCs.
 #[tokio::test]
 async fn regression_quic_session_resume_preserves_mac_and_compression_mode() {
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let (engine, tls) = make_engine(limits.clone());
     let quic_srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), &tls)
         .await

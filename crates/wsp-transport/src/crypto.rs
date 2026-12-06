@@ -12,6 +12,7 @@ use ring::hkdf::{self, HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::VecDeque;
 use std::time::{SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 use wsp_sec::{ReplayError, ReplayGuard, ZeroizingKey, ct_eq_fixed};
@@ -39,6 +40,9 @@ pub const CONFIRM_TAG_LEN: usize = 16;
 pub const RESUMPTION_TICKET_WIRE_LEN: usize = 80;
 /// Default 0-RTT ticket lifetime (10 minutes in milliseconds).
 pub const DEFAULT_TICKET_TTL_MS: u64 = 600_000;
+/// Maximum number of retired previous 0-RTT ticket keys retained for rolling
+/// grace-window decryption in [`ServerCryptoState`].
+pub const MAX_PREVIOUS_TICKET_KEYS: usize = 4;
 /// Exact wire length of a 1-RTT PQ `ClientHello` datagram (1,241 bytes — single MTU!).
 pub const CLIENT_HELLO_WIRE_LEN: usize = 4 + 1 + 4 + HANDSHAKE_NONCE_LEN + X25519_PUB_LEN + MLKEM768_EK_LEN;
 /// Exact wire length of a 1-RTT PQ `ServerHello` datagram (1,243 bytes — single MTU!).
@@ -276,7 +280,7 @@ impl SessionKeys {
 /// + NIST FIPS 204 ML-DSA-65 server identity.
 pub struct ServerCryptoState {
     current_ticket_key: ZeroizingKey<32>,
-    previous_ticket_key: Option<ZeroizingKey<32>>,
+    previous_ticket_keys: VecDeque<ZeroizingKey<32>>,
     ticket_ttl_ms: u64,
     replay_guard: ReplayGuard,
     pq_identity: PqServerIdentity,
@@ -293,7 +297,7 @@ impl ServerCryptoState {
         let pq_identity = PqServerIdentity::generate()?;
         Ok(Self {
             current_ticket_key: ZeroizingKey::new(raw),
-            previous_ticket_key: None,
+            previous_ticket_keys: VecDeque::with_capacity(MAX_PREVIOUS_TICKET_KEYS),
             ticket_ttl_ms: DEFAULT_TICKET_TTL_MS,
             replay_guard: ReplayGuard::new(max_replay_entries.max(1024)),
             pq_identity,
@@ -313,13 +317,30 @@ impl ServerCryptoState {
         self.pq_identity.sign_transcript(transcript_hash)
     }
 
-    /// Rotates the server ticket key while keeping the prior key for seamless resumption.
+    /// Rotates the server ticket key while retaining up to [`MAX_PREVIOUS_TICKET_KEYS`] (4)
+    /// prior keys for seamless multi-step rolling resumption. Any evicted key beyond
+    /// capacity is immediately dropped and zeroized.
     pub fn rotate_ticket_key(&mut self) -> Result<(), CryptoError> {
         let mut raw = [0u8; 32];
         self.rng.fill(&mut raw).map_err(|_| CryptoError::RngFailed)?;
-        self.previous_ticket_key = Some(self.current_ticket_key.clone());
-        self.current_ticket_key = ZeroizingKey::new(raw);
+        let prev = std::mem::replace(&mut self.current_ticket_key, ZeroizingKey::new(raw));
+        self.previous_ticket_keys.push_front(prev);
+        while self.previous_ticket_keys.len() > MAX_PREVIOUS_TICKET_KEYS {
+            let _ = self.previous_ticket_keys.pop_back();
+        }
         Ok(())
+    }
+
+    /// Immediately drops and zeroizes all retained previous grace-window ticket keys
+    /// (e.g., on emergency key compromise revocation).
+    pub fn revoke_previous_ticket_keys(&mut self) {
+        self.previous_ticket_keys.clear();
+    }
+
+    /// Number of prior ticket keys currently retained in the bounded grace ring.
+    #[inline]
+    pub fn previous_ticket_key_count(&self) -> usize {
+        self.previous_ticket_keys.len()
     }
 
     /// Total 0-RTT replay attempts rejected by the server's [`ReplayGuard`].
@@ -401,9 +422,9 @@ impl ServerCryptoState {
 
         let mut pt = try_key(self.current_ticket_key.as_bytes())
             .or_else(|| {
-                self.previous_ticket_key
-                    .as_ref()
-                    .and_then(|k| try_key(k.as_bytes()))
+                self.previous_ticket_keys
+                    .iter()
+                    .find_map(|k| try_key(k.as_bytes()))
             })
             .ok_or(CryptoError::InvalidTicket)?;
 
@@ -1476,5 +1497,58 @@ mod tests {
             verify_server_transcript(&server_pk, &cli_keys.transcript_hash, &sig[..100]),
             Err(CryptoError::ServerIdentityFailed)
         ));
+    }
+
+    #[test]
+    fn server_crypto_state_multi_key_grace_ring_and_revocation() {
+        let mut server = ServerCryptoState::new(1024).unwrap();
+        assert_eq!(server.previous_ticket_key_count(), 0);
+
+        // Issue 6 tickets across 6 consecutive key generations (t0..t5).
+        // With MAX_PREVIOUS_TICKET_KEYS = 4, rotating 5 times leaves current=gen5
+        // and previous=[gen4, gen3, gen2, gen1], evicting gen0!
+        let mut tickets = Vec::new();
+        for gen in 0..6 {
+            let (cli_hs, ch_wire) = ClientHandshake1Rtt::initiate(CipherSuite::Aes256Gcm).unwrap();
+            let (sh_wire, _) = server.handle_client_hello_1rtt(&ch_wire).unwrap();
+            let (_keys, ticket, _) = cli_hs.finish(&sh_wire).unwrap();
+            tickets.push(ticket);
+            if gen < 5 {
+                server.rotate_ticket_key().unwrap();
+            }
+        }
+        // Cap = 4 previous keys + 1 current key => gen 1, 2, 3, 4, 5 are valid; gen 0 was evicted!
+        assert_eq!(server.previous_ticket_key_count(), MAX_PREVIOUS_TICKET_KEYS);
+
+        // Gen 0 ticket MUST fail closed because it rolled off the cap-4 ring.
+        let (_, ch0_evicted) = ClientHandshake0Rtt::initiate(&tickets[0], b"evicted").unwrap();
+        assert!(matches!(
+            server.handle_client_hello_0rtt(&ch0_evicted),
+            Err(CryptoError::InvalidTicket)
+        ));
+
+        // Gen 1 and Gen 5 (current) MUST resume seamlessly.
+        let (_, ch0_g1) = ClientHandshake0Rtt::initiate(&tickets[1], b"grace-ok").unwrap();
+        assert!(server.handle_client_hello_0rtt(&ch0_g1).is_ok());
+
+        let (_, ch0_g5) = ClientHandshake0Rtt::initiate(&tickets[5], b"cur-ok").unwrap();
+        assert!(server.handle_client_hello_0rtt(&ch0_g5).is_ok());
+
+        // Revoke all previous grace keys -> Gen 2 & Gen 3 MUST immediately fail closed!
+        server.revoke_previous_ticket_keys();
+        assert_eq!(server.previous_ticket_key_count(), 0);
+
+        let (_, ch0_g2) = ClientHandshake0Rtt::initiate(&tickets[2], b"revoked").unwrap();
+        assert!(matches!(
+            server.handle_client_hello_0rtt(&ch0_g2),
+            Err(CryptoError::InvalidTicket)
+        ));
+
+        // Newly issued tickets under current key continue to work.
+        let (cli_hs, ch_new) = ClientHandshake1Rtt::initiate(CipherSuite::Aes256Gcm).unwrap();
+        let (sh_new, _) = server.handle_client_hello_1rtt(&ch_new).unwrap();
+        let (_k, fresh_ticket, _) = cli_hs.finish(&sh_new).unwrap();
+        let (_, ch0_fresh) = ClientHandshake0Rtt::initiate(&fresh_ticket, b"fresh-ok").unwrap();
+        assert!(server.handle_client_hello_0rtt(&ch0_fresh).is_ok());
     }
 }

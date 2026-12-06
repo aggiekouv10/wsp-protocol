@@ -35,7 +35,7 @@ fn current_utc_days() -> i64 {
 /// Explicit lab-only certificate bundle:
 /// - Lab Root CA + CA-signed leaf for `localhost`/`127.0.0.1`
 /// - Self-signed ECDSA P-256 `<= 14 days` leaf for Chromium `WebTransport({ serverCertificateHashes })`
-/// Certificate verification is NEVER disabled; clients trust both explicitly in `RootCertStore`.
+///   Certificate verification is NEVER disabled; clients trust both explicitly in `RootCertStore`.
 pub struct LabTlsMaterial {
     pub ca_cert_der: CertificateDer<'static>,
     pub server_cert_chain: Vec<CertificateDer<'static>>,

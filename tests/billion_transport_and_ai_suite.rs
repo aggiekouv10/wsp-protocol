@@ -953,7 +953,7 @@ fn run_stage3_gdvc_and_afec(num_cores: usize) -> (StageSummary, u64) {
                     let phi = ctrl.potential_phi();
                     let rto = ctrl.rto_us();
 
-                    assert!(cwnd >= 2400 && cwnd <= 64_000_000);
+                    assert!((2400..=64_000_000).contains(&cwnd));
                     assert!(pace.is_finite() && pace > 0.0);
                     assert!(gain.is_finite() && gain >= params.g_min && gain <= params.g_max);
                     assert!(phi.is_finite());
@@ -1667,7 +1667,7 @@ fn run_stage5_security_fortress(num_cores: usize) -> (StageSummary, SecurityFort
                             if (r & 15) == 0 {
                                 // Exact 1241B length with valid magic but invalid X25519 / ML-KEM-768 keys
                                 buf.extend_from_slice(b"WSTP");
-                                buf.push((PROTOCOL_VERSION << 4) | 0);
+                                buf.push(PROTOCOL_VERSION << 4);
                                 buf.resize(CLIENT_HELLO_WIRE_LEN, 0xFF);
                                 if (r & 16) == 0 {
                                     // Low-order all-zero X25519 public key (RFC 7748 reject)
@@ -2181,16 +2181,18 @@ async fn run_live_wan_scenario(
     assert_eq!(total_msgs, num_tokens + num_rpcs);
     let split_idx = total_msgs / 2;
 
-    let mut cfg = WspTpConfig::default();
-    cfg.server_mode = ServerMode::Sink;
-    cfg.fec_enabled = fec_enabled;
-    cfg.adaptive_fec = true;
-    cfg.fec_k = 8;
-    cfg.fec_r_max = 4;
-    cfg.fec_initial_loss_hint = fec_initial_loss_hint;
-    cfg.coalescing = true;
-    cfg.handshake_timeout_ms = 10_000;
-    cfg.op_timeout_ms = 20_000;
+    let cfg = WspTpConfig {
+        server_mode: ServerMode::Sink,
+        fec_enabled,
+        adaptive_fec: true,
+        fec_k: 8,
+        fec_r_max: 4,
+        fec_initial_loss_hint,
+        coalescing: true,
+        handshake_timeout_ms: 10_000,
+        op_timeout_ms: 20_000,
+        ..Default::default()
+    };
 
     let server = WspTpServer::bind_with_mode(
         "127.0.0.1:0".parse().unwrap(),

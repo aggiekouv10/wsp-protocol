@@ -591,6 +591,7 @@ fn run_experiment_3_kalman_vs_ewma() -> Vec<RttTraceReport> {
         meas_c.push((base + noise + spike).max(1.0));
     }
 
+    #[allow(clippy::type_complexity)]
     let scenarios: [(&str, Vec<f64>, Vec<f64>, bool, bool); 3] = [
         (
             "Trace A: 5G Tower Handoff (20->95->25 ms)",
@@ -859,6 +860,7 @@ fn run_experiment_4_pq_double_ratchet() -> PqDoubleRatchetReport {
 // ============================================================================
 
 fn run_pareto_frontier_audit() -> Vec<ParetoAuditEntry> {
+    #[allow(clippy::type_complexity)]
     let cases: [(&str, f64, f64, f64, [(&str, f64, f64); 3]); 3] = [
         (
             "Clean Fiber (0% Loss)",

@@ -2018,6 +2018,7 @@ impl QuicWspClient {
         .await
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub async fn connect_v1_pipelined_with_client_config(
         server_addr: SocketAddr,
         server_name: &str,

@@ -3,7 +3,7 @@
 **Modules:** [`crates/wsp-transport/src/immortal_mesh.rs`](file:///c:/Users/Aggie/Desktop/wsp-protcol/crates/wsp-transport/src/immortal_mesh.rs) & [`crates/wsp-transport/src/http_bridge.rs`](file:///c:/Users/Aggie/Desktop/wsp-protcol/crates/wsp-transport/src/http_bridge.rs) (`#![forbid(unsafe_code)]`)  
 **Google-Scale Chaos, Conformance & 100B+ Verification Harness:** [`tests/google_scale_chaos_proof.rs`](file:///c:/Users/Aggie/Desktop/wsp-protcol/tests/google_scale_chaos_proof.rs)  
 **Empirical Evidence JSON:** [`results/google_chaos_report.json`](file:///c:/Users/Aggie/Desktop/wsp-protcol/results/google_chaos_report.json)  
-**Companion Monographs:** [`docs/WSP_FRONTIER_MATHEMATICS.md`](file:///c:/Users/Aggie/Desktop/wsp-protcol/docs/WSP_FRONTIER_MATHEMATICS.md) (Breakthroughs 1–4) · [`docs/WSP_HYPER_FRONTIER_RESEARCH.md`](file:///c:/Users/Aggie/Desktop/wsp-protcol/docs/WSP_HYPER_FRONTIER_RESEARCH.md) (Breakthroughs 5–9) · [`crates/wsp-transport/src/ide_frontier.rs`](file:///c:/Users/Aggie/Desktop/wsp-protcol/crates/wsp-transport/src/ide_frontier.rs) (Breakthroughs 10–13)
+**Companion Monographs:** [`docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md`](file:///c:/Users/Aggie/Desktop/wsp-protcol/docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md) (Equations 18–20, KMS `WIT2` & Formal Verification) · [`docs/WSP_FRONTIER_MATHEMATICS.md`](file:///c:/Users/Aggie/Desktop/wsp-protcol/docs/WSP_FRONTIER_MATHEMATICS.md) (Breakthroughs 1–4) · [`docs/WSP_HYPER_FRONTIER_RESEARCH.md`](file:///c:/Users/Aggie/Desktop/wsp-protcol/docs/WSP_HYPER_FRONTIER_RESEARCH.md) (Breakthroughs 5–9) · [`crates/wsp-transport/src/ide_frontier.rs`](file:///c:/Users/Aggie/Desktop/wsp-protcol/crates/wsp-transport/src/ide_frontier.rs) (Breakthroughs 10–13)
 
 ---
 
@@ -114,7 +114,9 @@ $$\text{PlainState}(s) = \bigl(\text{session\_id}_{128} \;\|\; \text{pq\_root\_k
 
 and seals it with AES-256-GCM (or ChaCha20-Poly1305) under a fresh CSPRNG 96-bit nonce $N_{96}$, binding protocol version and `key_id` as Additional Authenticated Data (AAD):
 
-$$\text{ImmortalTicket} = \bigl(\text{magic}_{16} \;\|\; \text{ver}_{8} \;\|\; \text{key\_id}_{32} \;\|\; N_{96} \;\|\; \operatorname{AEAD\_Seal}_{K_{\text{TEK}}^{(k)}}(N_{96},\; \text{AAD},\; \text{PlainState}(s))\bigr)$$
+$$\text{ImmortalTicket (WIT2)} = \bigl(\text{"WIT2"}_{32} \;\|\; \text{kid}_{32} \;\|\; N_{96} \;\|\; \operatorname{AEAD\_Seal}_{K_{\text{TEK}}^{(\text{kid})}}(N_{96},\; \text{"WIT2"}\,\|\,\text{kid},\; \text{PlainState}(s))\bigr)$$
+
+Under multi-key KMS rolling rotation (`ImmortalKeyRing` + `wsp_sec::KmsEpochPolicy`, detailed in [`docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md`](file:///c:/Users/Aggie/Desktop/wsp-protcol/docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md)), pods authenticate `kid` in the 8-byte AEAD AAD, accept unexpired grace keys (`P_drop^rot = 0`), seamlessly re-seal continuation tickets under the newest active `kid`, and automatically disable legacy `WIT1` (`96 B`) upon epoch revocation (`revoke_before_epoch`).
 
 #### Theorem 14.1 (Confidentiality, Unforgeability & Replay-Bounded Stateless Recovery)
 Let $\mathcal{A}$ be any probabilistic polynomial-time adversary with oracle access to valid `ImmortalTicket` blobs but without knowledge of $K_{\text{TEK}}^{(k)}$.
@@ -248,19 +250,19 @@ $$\text{MirrorActive}_t = \begin{cases} \text{true} & \text{if } \pi_t \ge \tau_
 The entire suite of Breakthroughs 14, 15, and 16 is stress-tested end-to-end by [`tests/google_scale_chaos_proof.rs`](file:///c:/Users/Aggie/Desktop/wsp-protcol/tests/google_scale_chaos_proof.rs), emitting structured empirical telemetry to [`results/google_chaos_report.json`](file:///c:/Users/Aggie/Desktop/wsp-protcol/results/google_chaos_report.json) (which is automatically ingested into Slide 11 of `pitch-deck/WSP_AI_IDE_PROPOSAL.html` and the CI PDF artifact).
 
 > [!NOTE]
-> All values below are **live measured results** captured directly from [`results/google_chaos_report.json`](file:///c:/Users/Aggie/Desktop/wsp-protcol/results/google_chaos_report.json) over real OS UDP + PQ-TCP sockets on a 32-core Windows 11 x64 MSVC workstation (`5,263.1 ms` total suite wall, `0` code warnings under `clippy -D warnings`, `#![forbid(unsafe_code)]`, checksum `0xd04eaae958d619f2`).
+> All values below are **live measured results** captured directly from [`results/google_chaos_report.json`](file:///c:/Users/Aggie/Desktop/wsp-protcol/results/google_chaos_report.json) over real OS UDP + PQ-TCP sockets on a 32-core Windows 11 x64 MSVC workstation (`6,638.4 ms` total suite wall, `0` code warnings under `clippy -D warnings`, `#![forbid(unsafe_code)]`, checksum `0xd04eaae958d619f2`).
 
 ### 6.1 Master 7-Experiment Verification Matrix
 
 | # | Experiment / JSON Key | Google-Grade Fault / Conformance Regime | Target Gate | Measured Live Result | Status |
 |---|---|---|---|---|---|
-| **1** | **Hard-Cut Dual-Path Failover**<br/>`chaos_1_hard_cut_failover` | Mid-stream hard Wi-Fi/UDP severance at request `#20/50` with `ImmortalSessionMesh` + PQ-TCP fallback | `requests_exact == requests_total`, `dropped_connections == 0`, `pq_encrypted_all_paths == true` | Requests: **`50 / 50` exact** · Drops: **`0`** · Failover: **`0.2 ms`** · PQ All Paths: **`true`** | **PASS** |
-| **2** | **Mid-Flight Pod Crash & Stateless Ticket Failover**<br/>`chaos_2_pod_crash_ticket_failover` | Hard-kill Edge Pod A mid-session; seamlessly resume active requests on fresh Edge Pod B via AEAD-sealed `ImmortalTicket` | `dropped_connections == 0`, O(1) stateless Pod B resume, compact ticket | Pod A Reqs: **`10`** · Pod B Resumed: **`10`** · Drops: **`0`** · Ticket: **`96 B`** · Failover: **`1.3 ms`** (`ticket_resumptions = 1`) | **PASS** |
+| **1** | **Hard-Cut Dual-Path Failover**<br/>`chaos_1_hard_cut_failover` | Mid-stream hard Wi-Fi/UDP severance at request `#20/50` with `ImmortalSessionMesh` + PQ-TCP fallback | `requests_exact == requests_total`, `dropped_connections == 0`, `pq_encrypted_all_paths == true` | Requests: **`50 / 50` exact** · Drops: **`0`** · Failover: **`601.3 ms`** · PQ All Paths: **`true`** | **PASS** |
+| **2** | **Mid-Flight Pod Crash & Stateless Ticket Failover**<br/>`chaos_2_pod_crash_ticket_failover` | Hard-kill Edge Pod A mid-session; seamlessly resume active requests on fresh Edge Pod B via AEAD-sealed `ImmortalTicket` (`WIT2`) | `dropped_connections == 0`, O(1) stateless Pod B resume, compact ticket | Pod A Reqs: **`10`** · Pod B Resumed: **`10`** · Drops: **`0`** · Ticket: **`100 B`** (`WIT2`) · Failover: **`2.0 ms`** (`ticket_resumptions = 1`) | **PASS** |
 | **3** | **7-Pathology Adversarial Network Torture**<br/>`chaos_3_network_torture` | Clean, 35% packet reordering, 30% duplication storm, asymmetric 10/80 ms, 10% severe loss, 500 ms blackout, and live NAT IP/port rebind | `scenarios_passed == 7/7`, 0 corrupted/duplicate deliveries | Passed: **`7 / 7`** · Reorder: **`true`** · Dup Storm: **`true`** · 500ms Blackout: **`true`** · NAT Rebind: **`true`** | **PASS** |
 | **4** | **Universal HTTP Conformance & Smuggling Fortress**<br/>`chaos_4_universal_http_conformance` | REST, HTML+ETag, 64 KiB Binary, AI SSE, gRPC Binary, WebSocket 101, Range 206, CORS/OPTIONS + CL.TE/TE.CL/CRLF attack corpus | `use_cases_passed == 8/8`, high wire savings vs HTTP/1.1, 100% smuggling rejected | Use Cases: **`8 / 8`** · Avg Wire Savings vs HTTP/1.1: **`91.20%`** · Smuggling Attacks Rejected: **`5 / 5`** | **PASS** |
 | **5** | **Multi-Flow Bottleneck Fairness**<br/>`chaos_5_multiflow_fairness` | 8 competing flows (`100 Mbps`, `30 ms`, `120-pkt` FIFO) evaluated via Jain's Fairness Index $J = \frac{(\sum x_i)^2}{n \sum x_i^2}$ | $J \ge 0.99$ across all 8 concurrent flows | Flows: **`8`** · **`WSP-TP GDVC` $J =$ `0.9996`** (**`96.6%`** util) vs BBR `0.4838` & CUBIC `0.9093` | **PASS** |
 | **6** | **250K Adversarial Security & Chaos Fuzz**<br/>`chaos_6_adversarial_250k` | 250,000 mutated/truncated/forged/expired/replayed `ImmortalTicket`, hostile `ImmortalEnvelope`, and HTTP decompression-bomb inputs | `panics == 0`, `forgeries_accepted == 0`, `ooms == 0` | Inputs Tested: **`250,000`** · Panics: **`0`** · Forgeries Accepted: **`0`** · OOMs: **`0`** | **PASS** |
-| **7** | **100B+ Anti-DCE Invariant Proof**<br/>`verified_checks_100b` | Parallel 32-core `black_box`-folded verification of HMM bounds, mesh survival law $\prod q_m$, and oracle monotonicity | $\ge 100,000,000,000$ verified checks (lifting cumulative ledger to **`1.276 TRILLION`**) | Total Checks: **`100,000,250,000`** · Rate: **`56.39B checks/s`** · Elapsed: **`1,773.5 ms`** · Checksum: `0xd04eaae958d619f2` | **PASS** |
+| **7** | **100B+ Anti-DCE Invariant Proof**<br/>`verified_checks_100b` | Parallel 32-core `black_box`-folded verification of HMM bounds, mesh survival law $\prod q_m$, and oracle monotonicity | $\ge 100,000,000,000$ verified checks (lifting cumulative ledger to **`1.276 TRILLION`**) | Total Checks: **`100,000,250,000`** · Rate: **`50.77B checks/s`** · Elapsed: **`1,969.6 ms`** · Checksum: `0xd04eaae958d619f2` | **PASS** |
 
 ### 6.2 Detailed Experiment Breakdowns
 
@@ -268,15 +270,15 @@ The entire suite of Breakthroughs 14, 15, and 16 is stress-tested end-to-end by 
 - `requests_total`: `50`
 - `requests_exact`: `50`
 - `dropped_connections`: `0`
-- `failover_ms`: `0.2 ms`
+- `failover_ms`: `601.3 ms`
 - `pq_encrypted_all_paths`: `true`
 
 #### Experiment 2 (`chaos_2_pod_crash_ticket_failover`)
 - `pod_a_requests`: `10`
 - `pod_b_resumed_requests`: `10`
 - `dropped_connections`: `0`
-- `ticket_bytes`: `96 B`
-- `pod_failover_ms`: `1.3 ms` (`ticket_resumptions = 1`)
+- `ticket_bytes`: `100 B` (`WIT2`)
+- `pod_failover_ms`: `2.0 ms` (`ticket_resumptions = 1`)
 
 #### Experiment 3 (`chaos_3_network_torture`)
 - `scenarios_passed` / `scenarios_total`: `7 / 7`
@@ -302,8 +304,8 @@ The entire suite of Breakthroughs 14, 15, and 16 is stress-tested end-to-end by 
 
 #### Experiment 7 (`verified_checks_100b`)
 - `total_checks`: `100,000,250,000`
-- `checks_per_sec`: `56.39B checks/s`
-- `elapsed_ms`: `1,773.5 ms` (`checksum = 0xd04eaae958d619f2`)
+- `checks_per_sec`: `50.77B checks/s`
+- `elapsed_ms`: `1,969.6 ms` (`checksum = 0xd04eaae958d619f2`)
 
 ---
 
@@ -313,9 +315,9 @@ To preserve strict scientific rigor, we clearly separate what is verified locall
 
 1. **Verified in Rust Release & GitHub CI (`security-bench-pitch.yml`):**
    - Complete `#![forbid(unsafe_code)]` memory safety across all 6 core `wsp-*` crates with `0` warnings under `cargo clippy --workspace --all-targets -- -D warnings`.
-   - Real cryptographic AEAD ticket sealing/opening, NIST FIPS 203 (`X25519 + ML-KEM-768`) & FIPS 204 (`ML-DSA-65`), exact `(session_id, seq)` deduplication, 2-state HMM blackout prediction, full HTTP/RPC/SSE/WebSocket conformance, smuggling rejection, multi-flow Jain fairness, 250K adversarial fuzzing, and 100B+ anti-DCE invariant verification.
+   - Real cryptographic `WIT2` (`100 B`) multi-key KMS rolling rotation (`ImmortalKeyRing` + `KmsEpochPolicy` with grace windows, `kid` AAD binding, and anti-downgrade `WIT1` lockout), `ServerCryptoState` 4-key grace ring, NIST FIPS 203 (`X25519 + ML-KEM-768`) & FIPS 204 (`ML-DSA-65`), exact `(session_id, seq)` deduplication, 2-state HMM blackout prediction, full HTTP/RPC/SSE/WebSocket conformance, smuggling rejection, multi-flow Jain fairness, 250K adversarial fuzzing, 200K-state Rust BFS formal model checking, and 100B+ anti-DCE invariant verification.
 2. **External Production Operations Required for Global Fleet Deployment:**
-   - Automated cluster **TEK key-rotation orchestration** (e.g., KMS/Vault/SPIFFE distribution with graceful previous-key decryption windows for `ImmortalTicket`).
+   - Automated fleet **KMS/Vault/SPIFFE key-distribution control plane** feeding `ImmortalMeshServer::rotate_cluster_key` & `revoke_cluster_keys_before` across regional edge PoPs.
    - Multi-region **BGP Anycast / L4 Maglev load-balancer** integration with consistent Connection-ID / Session-ID routing hints for Pod A→Pod B steering.
    - Multi-week **real-world cellular/Wi-Fi/Starlink shadow-traffic trials** to calibrate regional HMM transition priors $(\alpha, \beta)$ and hysteresis thresholds $(\tau_{\text{lo}}, \tau_{\text{hi}})$ across diverse carrier networks.
 

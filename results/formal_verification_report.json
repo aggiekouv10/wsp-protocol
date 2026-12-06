@@ -1,0 +1,82 @@
+{
+  "all_passed": true,
+  "counterexamples_found": 0,
+  "elapsed_ms": 304.6315,
+  "equation_reference": "Equation 20 (I_WSP-TP)",
+  "exhaustive_bfs_completed": false,
+  "formal_specs": {
+    "proverif": "docs/formal/wsp_tp_handshake_and_ratchet.pv",
+    "tamarin": "docs/formal/wsp_tp_immortal_kms.spthy"
+  },
+  "invariants_verified": [
+    "I_nonce: AEAD (key_epoch, nonce) uniqueness",
+    "I_replay: 0-RTT ReplayGuard injective single-use acceptance",
+    "I_dedup: (session_id, seq) exactly-once execution across Pod A & Pod B",
+    "I_kms: WIT2 kid-AAD binding, monotonic revocation & WIT1 anti-downgrade",
+    "I_pq_pcs: PqDoubleRatchet epoch-0 forward secrecy, 1-step PQ healing & ML-DSA-65 auth pinning",
+    "I_epoch_cancel: SpeculativeFimEngine monotonic CancelEpoch with zero stale token leaks"
+  ],
+  "max_bfs_depth": 13,
+  "mutant_self_checks": [
+    {
+      "caught": true,
+      "counterexample": "depth=4 transition=ClientSendSeq invariant=I_nonce detail=AEAD nonce reused under key epoch 1",
+      "mutant": "AllowNonceReuse",
+      "states_until_detection": 56
+    },
+    {
+      "caught": true,
+      "counterexample": "depth=4 transition=AdversaryReplay0Rtt invariant=I_replay detail=Replayed 0-RTT ticket/nonce accepted by server",
+      "mutant": "Allow0RttReplay",
+      "states_until_detection": 24
+    },
+    {
+      "caught": true,
+      "counterexample": "depth=7 transition=AdversaryDropOrDup invariant=I_dedup detail=Duplicate execution across pods (pod_a=0x0, pod_b=0x1)",
+      "mutant": "SkipDedupOnFailover",
+      "states_until_detection": 2152
+    },
+    {
+      "caught": true,
+      "counterexample": "depth=2 transition=KmsRevokeEpoch invariant=I_kms detail=Legacy WIT1 remained enabled after min_epoch > 1",
+      "mutant": "SkipKmsRevocation",
+      "states_until_detection": 7
+    },
+    {
+      "caught": true,
+      "counterexample": "depth=5 transition=AdversaryStealEpoch1Ram invariant=I_pq_pcs detail=Epoch-2 post-compromise healing violated after RatchetPqKemStep",
+      "mutant": "SkipPqHealSecretReset",
+      "states_until_detection": 243
+    },
+    {
+      "caught": true,
+      "counterexample": "depth=6 transition=FimKeystrokeCancelEpoch invariant=I_epoch_cancel detail=Stale FIM token admitted after CancelEpoch (cur_gen=2)",
+      "mutant": "SkipFimEpochGate",
+      "states_until_detection": 806
+    }
+  ],
+  "mutants_caught": 6,
+  "mutants_tested": 6,
+  "negative_mutation_caught": true,
+  "states_explored": 200000,
+  "suite": "wsp_tp_formal_state_machine_model_checker",
+  "transition_coverage": {
+    "AdversaryDropOrDup": 161725,
+    "AdversaryMutateTicket": 199982,
+    "AdversaryReplay0Rtt": 105439,
+    "AdversaryStealEpoch1Ram": 79034,
+    "AdversarySwapTicketKid": 199982,
+    "AuthAlgDowngradeAttempt": 199988,
+    "Client0RttResume": 159320,
+    "Client1RttInit": 6,
+    "ClientSendSeq": 144388,
+    "FimKeystrokeCancelEpoch": 199982,
+    "KmsRevokeEpoch": 118738,
+    "KmsRotateKey": 97834,
+    "PodAFailoverToPodB": 96709,
+    "RatchetPqKemStep": 154230,
+    "RatchetSymStep": 163331,
+    "Server1RttAccept": 12
+  },
+  "transitions_checked": 2080700
+}

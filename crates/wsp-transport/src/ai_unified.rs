@@ -37,7 +37,7 @@ use serde::{Deserialize, Serialize};
 use wsp_varint::{decode_uleb128, encode_uleb128_vec};
 
 use crate::frontier::FrontierError;
-use crate::hyper_frontier::LzRansSuperCodec;
+use crate::hyper_frontier::{LzRansSuperCodec, LzRansSuperCodecScratch};
 use crate::ide_frontier::{
     CancelEpochFrame, CANCEL_EPOCH_FLAG_PREEMPT_LANE0, CANCEL_EPOCH_WIRE_LEN,
 };
@@ -202,20 +202,58 @@ impl AiTokenBatch {
     /// length written. When `self.compressed == false` and `out.capacity()` is
     /// already sufficient, this performs **zero heap allocations**.
     pub fn encode_into_scratch(&self, out: &mut Vec<u8>) -> Result<usize, FrontierError> {
+        if !self.compressed {
+            if self.tokens.len() > MAX_BATCH_TOKENS {
+                return Err(FrontierError::InvalidParams);
+            }
+            out.clear();
+            let est = 16 + self.tokens.len() * 4 + self.total_text_bytes();
+            if out.capacity() < est {
+                out.reserve(est - out.capacity());
+            }
+            self.write_header(0, out);
+            self.pack_tokens_into(out);
+            return Ok(out.len());
+        }
+        let mut raw_body_scratch = Vec::new();
+        let mut codec_scratch = LzRansSuperCodecScratch::new();
+        self.encode_into_scratch_with_codec(out, &mut raw_body_scratch, &mut codec_scratch)
+    }
+
+    /// Scratch-reusing variant of [`Self::encode_into_scratch`] that also
+    /// reuses `raw_body_scratch` and `codec_scratch` when `self.compressed == true`.
+    pub fn encode_into_scratch_with_codec(
+        &self,
+        out: &mut Vec<u8>,
+        raw_body_scratch: &mut Vec<u8>,
+        codec_scratch: &mut LzRansSuperCodecScratch,
+    ) -> Result<usize, FrontierError> {
         if self.tokens.len() > MAX_BATCH_TOKENS {
             return Err(FrontierError::InvalidParams);
         }
         out.clear();
 
         if !self.compressed {
+            let est = 16 + self.tokens.len() * 4 + self.total_text_bytes();
+            if out.capacity() < est {
+                out.reserve(est - out.capacity());
+            }
             self.write_header(0, out);
             self.pack_tokens_into(out);
             return Ok(out.len());
         }
 
-        let mut raw_body = Vec::with_capacity(self.tokens.len() * 6 + self.total_text_bytes());
-        self.pack_tokens_into(&mut raw_body);
-        let compressed = LzRansSuperCodec::encode(&raw_body);
+        let est_body = self.tokens.len() * 4 + self.total_text_bytes();
+        raw_body_scratch.clear();
+        if raw_body_scratch.capacity() < est_body {
+            raw_body_scratch.reserve(est_body - raw_body_scratch.capacity());
+        }
+        self.pack_tokens_into(raw_body_scratch);
+        let compressed = LzRansSuperCodec::encode_with_scratch(raw_body_scratch, codec_scratch);
+        let est_out = 16 + compressed.wire.len();
+        if out.capacity() < est_out {
+            out.reserve(est_out - out.capacity());
+        }
         self.write_header(TOKEN_BATCH_FLAG_COMPRESSED, out);
         out.extend_from_slice(&compressed.wire);
         Ok(out.len())
@@ -228,16 +266,35 @@ impl AiTokenBatch {
     /// Guarantees zero wire expansion on small or high-entropy batches while
     /// achieving maximal shrinkage on larger structured/code batches.
     pub fn encode_mdl(&self) -> Result<Vec<u8>, FrontierError> {
+        let mut out = Vec::with_capacity(16 + self.tokens.len() * 4 + self.total_text_bytes());
+        let mut raw_body_scratch = Vec::new();
+        let mut codec_scratch = LzRansSuperCodecScratch::new();
+        self.encode_mdl_into_scratch(&mut out, &mut raw_body_scratch, &mut codec_scratch)?;
+        Ok(out)
+    }
+
+    /// Zero-reallocation MDL encoder reusing `out`, `raw_body_scratch`, and
+    /// `codec_scratch` across consecutive batches.
+    pub fn encode_mdl_into_scratch(
+        &self,
+        out: &mut Vec<u8>,
+        raw_body_scratch: &mut Vec<u8>,
+        codec_scratch: &mut LzRansSuperCodecScratch,
+    ) -> Result<usize, FrontierError> {
         if self.tokens.len() > MAX_BATCH_TOKENS {
             return Err(FrontierError::InvalidParams);
         }
 
-        let mut raw_body = Vec::with_capacity(self.tokens.len() * 6 + self.total_text_bytes());
-        self.pack_tokens_into(&mut raw_body);
+        let est_body = self.tokens.len() * 4 + self.total_text_bytes();
+        raw_body_scratch.clear();
+        if raw_body_scratch.capacity() < est_body {
+            raw_body_scratch.reserve(est_body - raw_body_scratch.capacity());
+        }
+        self.pack_tokens_into(raw_body_scratch);
 
-        let compressed_opt = if !raw_body.is_empty() {
-            let res = LzRansSuperCodec::encode(&raw_body);
-            if res.wire.len() < raw_body.len() {
+        let compressed_opt = if !raw_body_scratch.is_empty() {
+            let res = LzRansSuperCodec::encode_with_scratch(raw_body_scratch, codec_scratch);
+            if res.wire.len() < raw_body_scratch.len() {
                 Some(res.wire)
             } else {
                 None
@@ -248,13 +305,17 @@ impl AiTokenBatch {
 
         let (flags, body): (u8, &[u8]) = match compressed_opt.as_deref() {
             Some(cwire) => (TOKEN_BATCH_FLAG_COMPRESSED, cwire),
-            None => (0, &raw_body),
+            None => (0, raw_body_scratch.as_slice()),
         };
 
-        let mut out = Vec::with_capacity(16 + body.len());
-        self.write_header(flags, &mut out);
+        out.clear();
+        let est_out = 16 + body.len();
+        if out.capacity() < est_out {
+            out.reserve(est_out - out.capacity());
+        }
+        self.write_header(flags, out);
         out.extend_from_slice(body);
-        Ok(out)
+        Ok(out.len())
     }
 
     /// Strictly fail-closed decoder for [`AiTokenBatch`] wire frames.
@@ -1336,6 +1397,27 @@ mod tests {
         };
         let empty_wire = empty.encode().unwrap();
         assert_eq!(AiTokenBatch::decode(&empty_wire, 64, 0).unwrap(), empty);
+
+        // Scratch-reused encode_mdl_into_scratch matches encode_mdl byte-for-byte.
+        let mut mdl_out = Vec::new();
+        let mut raw_body_scratch = Vec::new();
+        let mut codec_scratch = LzRansSuperCodecScratch::new();
+        let len_written = batch
+            .encode_mdl_into_scratch(&mut mdl_out, &mut raw_body_scratch, &mut codec_scratch)
+            .unwrap();
+        assert_eq!(len_written, mdl_out.len());
+        assert_eq!(mdl_out, mdl_wire);
+
+        // Scratch-reused encode_into_scratch_with_codec matches encode byte-for-byte.
+        let mut enc_out = Vec::new();
+        forced_comp
+            .encode_into_scratch_with_codec(
+                &mut enc_out,
+                &mut raw_body_scratch,
+                &mut codec_scratch,
+            )
+            .unwrap();
+        assert_eq!(enc_out, forced_wire);
 
         // Zero-reallocation scratch hot path across 1,000 consecutive encodes.
         let mut scratch = Vec::with_capacity(4096);

@@ -42,6 +42,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{watch, Mutex};
+use wsp_sec::{KmsEpochPolicy, ZeroizingKey};
 use wsp_varint::{decode_uleb128, encode_uleb128_vec};
 
 use crate::frontier::FrontierError;
@@ -55,12 +56,25 @@ use crate::tunnel::{TcpFallbackClient, WspTcpFallbackServer};
 // Shared Constants & Helpers
 // ============================================================================
 
-/// 4-byte version/magic prefix and AEAD AAD for sealed [`ImmortalTicket`] blobs.
+/// 4-byte version/magic prefix and AEAD AAD for legacy `WIT1` sealed [`ImmortalTicket`] blobs.
 pub const IMMORTAL_TICKET_MAGIC: &[u8; 4] = b"WIT1";
 
-/// Fixed wire length of a sealed [`ImmortalTicket`]:
+/// Fixed wire length of a legacy `WIT1` sealed [`ImmortalTicket`]:
 /// `4B magic + 12B random nonce + 64B plaintext + 16B AES-256-GCM tag = 96B`.
 pub const IMMORTAL_TICKET_WIRE_LEN: usize = 96;
+
+/// 4-byte version/magic prefix for key-versioned `WIT2` sealed [`ImmortalTicket`] blobs.
+pub const IMMORTAL_TICKET_V2_MAGIC: &[u8; 4] = b"WIT2";
+
+/// Fixed wire length of a key-versioned `WIT2` sealed [`ImmortalTicket`]:
+/// `4B magic + 4B kid BE + 12B random nonce + 64B plaintext + 16B AES-256-GCM tag = 100B`.
+pub const IMMORTAL_TICKET_V2_WIRE_LEN: usize = 100;
+
+/// Default maximum simultaneous keys (active + unexpired grace) retained in [`ImmortalKeyRing`].
+pub const DEFAULT_KEYRING_MAX_KEYS: usize = 8;
+
+/// Default overlap grace window (10 minutes in milliseconds) for retired keys in [`ImmortalKeyRing`].
+pub const DEFAULT_KEYRING_GRACE_MS: u64 = 600_000;
 
 /// 2-byte magic prefix for the compact Immortal wire envelope.
 pub const IMMORTAL_ENVELOPE_MAGIC: &[u8; 2] = b"IM";
@@ -499,7 +513,52 @@ impl ImmortalTicket {
                 &mut out[16..80],
             )
             .map_err(|_| FrontierError::CorruptInput)?;
+        wsp_sec::zeroize_slice(&mut pt);
         out.extend_from_slice(tag.as_ref());
+        Ok(out)
+    }
+
+    /// Seals this ticket as key-versioned `WIT2` (100 bytes) under `kid` and `cluster_key`
+    /// using `AES-256-GCM` with `AAD = b"WIT2" || kid.to_be_bytes()`.
+    pub fn seal_v2(&self, kid: u32, cluster_key: &[u8; 32]) -> Result<Vec<u8>, FrontierError> {
+        if self.expires_ms < self.created_ms {
+            return Err(FrontierError::InvalidParams);
+        }
+        let rng = SystemRandom::new();
+        let mut nonce_bytes = [0u8; 12];
+        rng.fill(&mut nonce_bytes)
+            .map_err(|_| FrontierError::CorruptInput)?;
+
+        let unbound = UnboundKey::new(&aead::AES_256_GCM, cluster_key)
+            .map_err(|_| FrontierError::InvalidParams)?;
+        let key = LessSafeKey::new(unbound);
+
+        let mut pt = [0u8; 64];
+        pt[0..16].copy_from_slice(&self.session_id.to_be_bytes());
+        pt[16..24].copy_from_slice(&self.epoch.to_be_bytes());
+        pt[24..32].copy_from_slice(&self.last_acked_seq.to_be_bytes());
+        pt[32..40].copy_from_slice(&self.created_ms.to_be_bytes());
+        pt[40..48].copy_from_slice(&self.expires_ms.to_be_bytes());
+        pt[48..64].copy_from_slice(&self.client_binding);
+
+        let kid_be = kid.to_be_bytes();
+        let mut aad_bytes = [0u8; 8];
+        aad_bytes[0..4].copy_from_slice(IMMORTAL_TICKET_V2_MAGIC);
+        aad_bytes[4..8].copy_from_slice(&kid_be);
+
+        let mut out = Vec::with_capacity(IMMORTAL_TICKET_V2_WIRE_LEN);
+        out.extend_from_slice(IMMORTAL_TICKET_V2_MAGIC);
+        out.extend_from_slice(&kid_be);
+        out.extend_from_slice(&nonce_bytes);
+        out.extend_from_slice(&pt);
+        wsp_sec::zeroize_slice(&mut pt);
+
+        let nonce = Nonce::assume_unique_for_key(nonce_bytes);
+        let tag = key
+            .seal_in_place_separate_tag(nonce, Aad::from(&aad_bytes), &mut out[20..84])
+            .map_err(|_| FrontierError::CorruptInput)?;
+        out.extend_from_slice(tag.as_ref());
+        debug_assert_eq!(out.len(), IMMORTAL_TICKET_V2_WIRE_LEN);
         Ok(out)
     }
 
@@ -527,18 +586,75 @@ impl ImmortalTicket {
 
         let mut ct_and_tag = [0u8; 80];
         ct_and_tag.copy_from_slice(&wire[16..96]);
-        let pt = key
-            .open_in_place(
-                Nonce::assume_unique_for_key(nonce_bytes),
-                Aad::from(IMMORTAL_TICKET_MAGIC.as_slice()),
-                &mut ct_and_tag,
-            )
-            .map_err(|_| FrontierError::CorruptInput)?;
+        let pt = match key.open_in_place(
+            Nonce::assume_unique_for_key(nonce_bytes),
+            Aad::from(IMMORTAL_TICKET_MAGIC.as_slice()),
+            &mut ct_and_tag,
+        ) {
+            Ok(pt) if pt.len() == 64 => pt,
+            _ => {
+                wsp_sec::zeroize_slice(&mut ct_and_tag);
+                return Err(FrontierError::CorruptInput);
+            }
+        };
 
+        let ticket = Self::parse_plaintext_64(pt, now_ms);
+        wsp_sec::zeroize_slice(&mut ct_and_tag);
+        ticket
+    }
+
+    /// Strictly fail-closed verifier and decryptor for a 100-byte key-versioned
+    /// `WIT2` sealed ticket bound to `expected_kid` via `AAD = b"WIT2" || kid_be`.
+    pub fn open_v2(
+        wire: &[u8],
+        expected_kid: u32,
+        cluster_key: &[u8; 32],
+        now_ms: u64,
+    ) -> Result<Self, FrontierError> {
+        if wire.len() != IMMORTAL_TICKET_V2_WIRE_LEN {
+            return Err(FrontierError::CorruptInput);
+        }
+        if &wire[0..4] != IMMORTAL_TICKET_V2_MAGIC {
+            return Err(FrontierError::CorruptInput);
+        }
+        let wire_kid = u32::from_be_bytes([wire[4], wire[5], wire[6], wire[7]]);
+        if wire_kid != expected_kid {
+            return Err(FrontierError::CorruptInput);
+        }
+        let mut nonce_bytes = [0u8; 12];
+        nonce_bytes.copy_from_slice(&wire[8..20]);
+
+        let mut aad_bytes = [0u8; 8];
+        aad_bytes[0..4].copy_from_slice(IMMORTAL_TICKET_V2_MAGIC);
+        aad_bytes[4..8].copy_from_slice(&wire[4..8]);
+
+        let unbound = UnboundKey::new(&aead::AES_256_GCM, cluster_key)
+            .map_err(|_| FrontierError::InvalidParams)?;
+        let key = LessSafeKey::new(unbound);
+
+        let mut ct_and_tag = [0u8; 80];
+        ct_and_tag.copy_from_slice(&wire[20..100]);
+        let pt = match key.open_in_place(
+            Nonce::assume_unique_for_key(nonce_bytes),
+            Aad::from(&aad_bytes),
+            &mut ct_and_tag,
+        ) {
+            Ok(pt) if pt.len() == 64 => pt,
+            _ => {
+                wsp_sec::zeroize_slice(&mut ct_and_tag);
+                return Err(FrontierError::CorruptInput);
+            }
+        };
+
+        let ticket = Self::parse_plaintext_64(pt, now_ms);
+        wsp_sec::zeroize_slice(&mut ct_and_tag);
+        ticket
+    }
+
+    fn parse_plaintext_64(pt: &[u8], now_ms: u64) -> Result<Self, FrontierError> {
         if pt.len() != 64 {
             return Err(FrontierError::CorruptInput);
         }
-
         let session_id = u128::from_be_bytes([
             pt[0], pt[1], pt[2], pt[3], pt[4], pt[5], pt[6], pt[7], pt[8], pt[9], pt[10], pt[11],
             pt[12], pt[13], pt[14], pt[15],
@@ -570,6 +686,224 @@ impl ImmortalTicket {
             expires_ms,
             client_binding,
         })
+    }
+}
+
+/// Multi-key KMS rolling key ring for [`ImmortalTicket`] (`WIT2` + optional legacy `WIT1`).
+///
+/// Embeds [`wsp_sec::KmsEpochPolicy`] as the single source of truth for epoch monotonicity,
+/// `kid` uniqueness, bounded grace windows, capacity enforcement, and revocation.
+#[derive(Clone)]
+pub struct ImmortalKeyRing {
+    policy: KmsEpochPolicy,
+    allow_legacy_wit1: bool,
+    keys: HashMap<u32, ZeroizingKey<32>>,
+}
+
+impl fmt::Debug for ImmortalKeyRing {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ImmortalKeyRing")
+            .field("active_kid", &self.policy.active_kid())
+            .field("current_epoch", &self.policy.current_epoch())
+            .field("min_accepted_epoch", &self.policy.min_accepted_epoch())
+            .field("allow_legacy_wit1", &self.allow_legacy_wit1)
+            .field("key_count", &self.keys.len())
+            .finish()
+    }
+}
+
+impl ImmortalKeyRing {
+    /// Creates a new strict `WIT2` key ring with initial active key `(kid, key)` at epoch `1`.
+    pub fn new(kid: u32, key: ImmortalClusterKey) -> Self {
+        Self::with_policy(
+            kid,
+            key,
+            DEFAULT_KEYRING_MAX_KEYS,
+            DEFAULT_KEYRING_GRACE_MS,
+            false,
+        )
+    }
+
+    /// Creates a new key ring with explicit capacity, default grace window, and
+    /// legacy `WIT1` acceptance policy.
+    pub fn with_policy(
+        kid: u32,
+        key: ImmortalClusterKey,
+        max_active_keys: usize,
+        default_grace_ms: u64,
+        allow_legacy_wit1: bool,
+    ) -> Self {
+        let mut policy = KmsEpochPolicy::new(max_active_keys, default_grace_ms);
+        let now_ms = current_unix_ms();
+        let _ = policy.activate_initial(kid, 1, now_ms);
+        let mut keys = HashMap::new();
+        keys.insert(kid, ZeroizingKey::new(*key.as_bytes()));
+        Self {
+            policy,
+            allow_legacy_wit1,
+            keys,
+        }
+    }
+
+    /// Rotates the active sealing key to `(new_kid, new_key)`, moving the prior
+    /// active key into an overlap grace window of `grace_window_ms` from `now_ms`.
+    ///
+    /// Fails closed (`Err(FrontierError::InvalidParams)`) if `new_kid` is a duplicate
+    /// or previously retired key ID, or if all `max_active_keys` slots are occupied
+    /// by unexpired grace keys.
+    pub fn rotate(
+        &mut self,
+        new_kid: u32,
+        new_key: ImmortalClusterKey,
+        grace_window_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), FrontierError> {
+        let (_new_epoch, evicted) = self
+            .policy
+            .rotate_next(new_kid, Some(grace_window_ms), now_ms)
+            .map_err(|_| FrontierError::InvalidParams)?;
+        for evicted_kid in evicted {
+            self.keys.remove(&evicted_kid);
+        }
+        self.keys.insert(new_kid, ZeroizingKey::new(*new_key.as_bytes()));
+        Ok(())
+    }
+
+    /// Immediately revokes, drops, and zeroizes all keys with `epoch < min_epoch`.
+    ///
+    /// Automatically disables legacy `WIT1` acceptance whenever `min_epoch` advances
+    /// past the initial epoch (anti-downgrade protection).
+    pub fn revoke_before_epoch(&mut self, min_epoch: u64) {
+        let revoked_kids = self.policy.revoke_before_epoch(min_epoch);
+        for kid in revoked_kids {
+            self.keys.remove(&kid);
+        }
+        if self.policy.should_disable_legacy_wit1() {
+            self.allow_legacy_wit1 = false;
+        }
+    }
+
+    /// Evicts, drops, and zeroizes any grace-window keys expired at `now_ms`.
+    pub fn evict_expired(&mut self, now_ms: u64) {
+        let evicted = self.policy.evict_expired(now_ms);
+        for kid in evicted {
+            self.keys.remove(&kid);
+        }
+    }
+
+    /// Seals `ticket` as a key-versioned `WIT2` (100B) blob under the active `kid`.
+    pub fn seal_ticket(&self, ticket: &ImmortalTicket) -> Result<Vec<u8>, FrontierError> {
+        let rec = self
+            .policy
+            .validate_seal()
+            .map_err(|_| FrontierError::InvalidParams)?;
+        let key = self
+            .keys
+            .get(&rec.kid)
+            .ok_or(FrontierError::InvalidParams)?;
+        ticket.seal_v2(rec.kid, key.as_bytes())
+    }
+
+    /// Verifies and opens either a `WIT2` (100B) ticket or (when `allow_legacy_wit1` is
+    /// enabled) a legacy `WIT1` (96B) ticket, returning `(ticket, verifying_kid)`.
+    pub fn open_ticket(
+        &self,
+        wire: &[u8],
+        now_ms: u64,
+    ) -> Result<(ImmortalTicket, u32), FrontierError> {
+        if wire.len() == IMMORTAL_TICKET_V2_WIRE_LEN && &wire[0..4] == IMMORTAL_TICKET_V2_MAGIC {
+            let kid = u32::from_be_bytes([wire[4], wire[5], wire[6], wire[7]]);
+            let _rec = self
+                .policy
+                .validate_open(kid, now_ms)
+                .map_err(|_| FrontierError::CorruptInput)?;
+            let key = self.keys.get(&kid).ok_or(FrontierError::CorruptInput)?;
+            let ticket = ImmortalTicket::open_v2(wire, kid, key.as_bytes(), now_ms)?;
+            return Ok((ticket, kid));
+        }
+
+        if wire.len() == IMMORTAL_TICKET_WIRE_LEN
+            && &wire[0..4] == IMMORTAL_TICKET_MAGIC
+            && self.allow_legacy_wit1
+        {
+            // Try newest-epoch usable keys first (active key down through unexpired grace keys).
+            let mut candidates: Vec<&wsp_sec::KmsKeyRecord> = self
+                .policy
+                .records()
+                .iter()
+                .filter(|r| self.policy.validate_open(r.kid, now_ms).is_ok())
+                .collect();
+            candidates.sort_by(|a, b| b.epoch.cmp(&a.epoch));
+            for rec in candidates {
+                if let Some(key) = self.keys.get(&rec.kid) {
+                    if let Ok(ticket) = ImmortalTicket::open(wire, key.as_bytes(), now_ms) {
+                        return Ok((ticket, rec.kid));
+                    }
+                }
+            }
+        }
+
+        Err(FrontierError::CorruptInput)
+    }
+
+    /// Returns the currently active sealing key ID, if any.
+    #[inline]
+    pub fn active_kid(&self) -> Option<u32> {
+        self.policy.active_kid()
+    }
+
+    /// Returns the current active key epoch.
+    #[inline]
+    pub fn current_epoch(&self) -> u64 {
+        self.policy.current_epoch()
+    }
+
+    /// Returns the minimum accepted key epoch enforced by the embedded policy.
+    #[inline]
+    pub fn min_accepted_epoch(&self) -> u64 {
+        self.policy.min_accepted_epoch()
+    }
+
+    /// Returns whether legacy `WIT1` tickets are currently accepted.
+    #[inline]
+    pub fn allow_legacy_wit1(&self) -> bool {
+        self.allow_legacy_wit1
+    }
+
+    /// Updates legacy `WIT1` acceptance; fails closed if `min_accepted_epoch`
+    /// has already advanced past `initial_epoch`.
+    pub fn set_allow_legacy_wit1(&mut self, allow: bool) -> Result<(), FrontierError> {
+        if allow && self.policy.should_disable_legacy_wit1() {
+            return Err(FrontierError::InvalidParams);
+        }
+        self.allow_legacy_wit1 = allow;
+        Ok(())
+    }
+
+    /// Number of key slots currently held in memory (active + retained grace keys).
+    #[inline]
+    pub fn active_key_count(&self) -> usize {
+        self.keys.len()
+    }
+
+    /// Read-only view of the embedded [`wsp_sec::KmsEpochPolicy`].
+    #[inline]
+    pub fn policy(&self) -> &KmsEpochPolicy {
+        &self.policy
+    }
+}
+
+impl From<ImmortalClusterKey> for ImmortalKeyRing {
+    /// Builds a backward-compatible key ring (`kid = 1`, epoch `1`, `allow_legacy_wit1 = true`)
+    /// from a single [`ImmortalClusterKey`].
+    fn from(key: ImmortalClusterKey) -> Self {
+        Self::with_policy(
+            1,
+            key,
+            DEFAULT_KEYRING_MAX_KEYS,
+            DEFAULT_KEYRING_GRACE_MS,
+            true,
+        )
     }
 }
 
@@ -664,6 +998,28 @@ impl ImmortalReplayGuard {
         nonce.copy_from_slice(&wire[4..16]);
         self.check_and_record(&ticket, Some(nonce))?;
         Ok(ticket)
+    }
+
+    /// Opens a sealed `WIT2` (100B) or legacy `WIT1` (96B) wire ticket via
+    /// [`ImmortalKeyRing::open_ticket`] and enforces non-replayed, strictly
+    /// advancing `(session_id, epoch)` + unique 12B GCM nonce.
+    pub fn open_and_verify_with_keyring(
+        &mut self,
+        wire: &[u8],
+        keyring: &ImmortalKeyRing,
+        now_ms: u64,
+    ) -> Result<(ImmortalTicket, u32), FrontierError> {
+        let (ticket, kid) = keyring.open_ticket(wire, now_ms)?;
+        let mut nonce = [0u8; 12];
+        if wire.len() == IMMORTAL_TICKET_V2_WIRE_LEN && &wire[0..4] == IMMORTAL_TICKET_V2_MAGIC {
+            nonce.copy_from_slice(&wire[8..20]);
+        } else if wire.len() == IMMORTAL_TICKET_WIRE_LEN && &wire[0..4] == IMMORTAL_TICKET_MAGIC {
+            nonce.copy_from_slice(&wire[4..16]);
+        } else {
+            return Err(FrontierError::CorruptInput);
+        }
+        self.check_and_record(&ticket, Some(nonce))?;
+        Ok((ticket, kid))
     }
 
     /// Number of distinct sessions currently tracked.
@@ -799,16 +1155,18 @@ struct ImmortalServerState {
     dedup: HashMap<(u128, u64), DedupSlot>,
     dedup_order: VecDeque<(u128, u64)>,
     replay_guard: ImmortalReplayGuard,
+    keyring: ImmortalKeyRing,
 }
 
 impl ImmortalServerState {
-    fn new() -> Self {
+    fn new(keyring: ImmortalKeyRing) -> Self {
         Self {
             sessions: HashMap::new(),
             session_order: VecDeque::new(),
             dedup: HashMap::new(),
             dedup_order: VecDeque::new(),
             replay_guard: ImmortalReplayGuard::new(MAX_IMMORTAL_SESSIONS),
+            keyring,
         }
     }
 
@@ -877,16 +1235,18 @@ fn encode_immortal_error(session_id: u128, seq: u64, msg: &str) -> Vec<u8> {
 /// Dual-transport Immortal edge server wrapping BOTH a live [`WspTpServer`] (PQ UDP)
 /// and a live [`WspTcpFallbackServer`] (PQ `X25519 + ML-KEM-768` TCP fallback),
 /// sharing a single `(session_id, seq)` deduplication cache and stateless
-/// [`ImmortalClusterKey`] ticket verifier.
+/// [`ImmortalKeyRing`] ticket verifier.
 pub struct ImmortalMeshServer {
     udp_server: WspTpServer,
     tcp_server: WspTcpFallbackServer,
+    state: Arc<Mutex<ImmortalServerState>>,
     counters: Arc<AtomicImmortalServerCounters>,
 }
 
 impl ImmortalMeshServer {
     /// Starts both the PQ `WSP-TP` UDP listener and the PQ-encrypted TCP fallback
-    /// listener sharing `cluster_key` and `app_handler`.
+    /// listener sharing `cluster_key` (wrapped into a backward-compatible
+    /// [`ImmortalKeyRing`]) and `app_handler`.
     pub async fn start(
         udp_addr: SocketAddr,
         tcp_addr: SocketAddr,
@@ -894,22 +1254,32 @@ impl ImmortalMeshServer {
         config: WspTpConfig,
         app_handler: ServerHandler,
     ) -> io::Result<Self> {
-        let cluster_key = Arc::new(cluster_key.into());
-        let state = Arc::new(Mutex::new(ImmortalServerState::new()));
+        let keyring = ImmortalKeyRing::from(cluster_key.into());
+        Self::start_with_keyring(udp_addr, tcp_addr, keyring, config, app_handler).await
+    }
+
+    /// Starts both listeners using an explicit multi-key [`ImmortalKeyRing`]
+    /// embedded inside the server's single-lock [`ImmortalServerState`].
+    pub async fn start_with_keyring(
+        udp_addr: SocketAddr,
+        tcp_addr: SocketAddr,
+        keyring: ImmortalKeyRing,
+        config: WspTpConfig,
+        app_handler: ServerHandler,
+    ) -> io::Result<Self> {
+        let state = Arc::new(Mutex::new(ImmortalServerState::new(keyring)));
         let counters = Arc::new(AtomicImmortalServerCounters::new());
 
         let state_h = Arc::clone(&state);
         let counters_h = Arc::clone(&counters);
-        let key_h = Arc::clone(&cluster_key);
         let app_h = Arc::clone(&app_handler);
 
         let wrapped_handler: ServerHandler = Arc::new(move |raw_frame: Vec<u8>| {
             let state = Arc::clone(&state_h);
             let counters = Arc::clone(&counters_h);
-            let key = Arc::clone(&key_h);
             let app = Arc::clone(&app_h);
             Box::pin(async move {
-                handle_immortal_request(raw_frame, state, counters, key, app).await
+                handle_immortal_request(raw_frame, state, counters, app).await
             })
         });
 
@@ -920,8 +1290,44 @@ impl ImmortalMeshServer {
         Ok(Self {
             udp_server,
             tcp_server,
+            state,
             counters,
         })
+    }
+
+    /// Live-rotates the server's active sealing key to `(new_kid, new_key)` with
+    /// an overlap grace window `grace_window_ms` under the single state lock.
+    pub async fn rotate_cluster_key(
+        &self,
+        new_kid: u32,
+        new_key: ImmortalClusterKey,
+        grace_window_ms: u64,
+    ) -> Result<(), FrontierError> {
+        let now_ms = current_unix_ms();
+        let mut guard = self.state.lock().await;
+        guard
+            .keyring
+            .rotate(new_kid, new_key, grace_window_ms, now_ms)
+    }
+
+    /// Immediately revokes and zeroizes all cluster keys with `epoch < min_epoch`
+    /// under the single state lock (disabling legacy `WIT1` if `min_epoch` advances
+    /// past initial epoch).
+    pub async fn revoke_cluster_keys_before(&self, min_epoch: u64) {
+        let mut guard = self.state.lock().await;
+        guard.keyring.revoke_before_epoch(min_epoch);
+    }
+
+    /// Returns the currently active sealing key ID (`kid`), if any.
+    pub async fn active_key_kid(&self) -> Option<u32> {
+        let guard = self.state.lock().await;
+        guard.keyring.active_kid()
+    }
+
+    /// Returns the currently active KMS key epoch.
+    pub async fn active_key_epoch(&self) -> u64 {
+        let guard = self.state.lock().await;
+        guard.keyring.current_epoch()
     }
 
     /// Returns the bound local `WSP-TP` UDP socket address.
@@ -959,7 +1365,6 @@ async fn handle_immortal_request(
     raw_frame: Vec<u8>,
     state: Arc<Mutex<ImmortalServerState>>,
     counters: Arc<AtomicImmortalServerCounters>,
-    cluster_key: Arc<ImmortalClusterKey>,
     app_handler: ServerHandler,
 ) -> Vec<u8> {
     let Ok(env) = ImmortalEnvelope::decode(&raw_frame) else {
@@ -1002,8 +1407,8 @@ async fn handle_immortal_request(
         // Session lookup or stateless cross-pod ticket resumption.
         if let Some(existing) = guard.sessions.get(&env.session_id) {
             if !env.ticket.is_empty() {
-                match ImmortalTicket::open(&env.ticket, cluster_key.as_bytes(), now_ms) {
-                    Ok(t)
+                match guard.keyring.open_ticket(&env.ticket, now_ms) {
+                    Ok((t, _kid))
                         if t.session_id == env.session_id
                             && t.client_binding == existing.client_binding => {}
                     _ => {
@@ -1017,12 +1422,17 @@ async fn handle_immortal_request(
                 }
             }
         } else if !env.ticket.is_empty() {
-            // Stateless cross-pod continuation! Verify AEAD ticket & replay guard.
-            match guard
-                .replay_guard
-                .open_and_verify(&env.ticket, cluster_key.as_bytes(), now_ms)
-            {
-                Ok(t) if t.session_id == env.session_id => {
+            // Stateless cross-pod continuation! Verify AEAD ticket & replay guard via keyring.
+            let open_res = {
+                let state_ref = &mut *guard;
+                state_ref.replay_guard.open_and_verify_with_keyring(
+                    &env.ticket,
+                    &state_ref.keyring,
+                    now_ms,
+                )
+            };
+            match open_res {
+                Ok((t, _kid)) if t.session_id == env.session_id => {
                     guard.insert_session(
                         env.session_id,
                         ImmortalSessionRecord {
@@ -1097,8 +1507,9 @@ async fn handle_immortal_request(
             expires_ms: finish_ms.saturating_add(DEFAULT_TICKET_TTL_MS),
             client_binding: rec.client_binding,
         };
-        let sealed_ticket = fresh_ticket
-            .seal(cluster_key.as_bytes())
+        let sealed_ticket = guard
+            .keyring
+            .seal_ticket(&fresh_ticket)
             .unwrap_or_default();
         let mut resp_flags = IMMORTAL_FLAG_RESPONSE;
         if !sealed_ticket.is_empty() {
@@ -3267,6 +3678,7 @@ mod tests {
 
             // Must NEVER panic on any hostile or mutated byte sequence.
             let _ = ImmortalTicket::open(&buf, &key, 5_000);
+            let _ = ImmortalTicket::open_v2(&buf, 1, &key, 5_000);
             let _ = ImmortalEnvelope::decode(&buf);
             let _ = UniversalHttpBridge::decode_request(&buf, 8_192);
             let _ = UniversalHttpBridge::decode_response(&buf, 8_192);
@@ -3276,10 +3688,275 @@ mod tests {
                 let cut = rng.gen_range(0..buf.len());
                 buf.truncate(cut);
                 let _ = ImmortalTicket::open(&buf, &key, 5_000);
+                let _ = ImmortalTicket::open_v2(&buf, 1, &key, 5_000);
                 let _ = ImmortalEnvelope::decode(&buf);
                 let _ = UniversalHttpBridge::decode_request(&buf, 8_192);
                 let _ = UniversalHttpBridge::decode_response(&buf, 8_192);
             }
         }
+    }
+
+    // ------------------------------------------------------------------------
+    // KMS Multi-Key WIT2, ImmortalKeyRing, ReplayGuard & Hot-Rotation Tests
+    // ------------------------------------------------------------------------
+
+    #[test]
+    fn immortal_keyring_wit2_rotation_grace_revocation_and_anti_downgrade() {
+        let k1 = ImmortalClusterKey::new([0x11; 32]);
+        let k2 = ImmortalClusterKey::new([0x22; 32]);
+        let k3 = ImmortalClusterKey::new([0x33; 32]);
+        let k4 = ImmortalClusterKey::new([0x44; 32]);
+
+        let now = 1_700_000_000_000u64;
+        let mut ring = ImmortalKeyRing::with_policy(1, k1.clone(), 2, 10_000, true);
+        assert_eq!(ring.active_kid(), Some(1));
+        assert_eq!(ring.current_epoch(), 1);
+        assert!(ring.allow_legacy_wit1());
+
+        let t_e1 = ImmortalTicket {
+            session_id: 0xABCD,
+            epoch: 1,
+            last_acked_seq: 1,
+            created_ms: now,
+            expires_ms: now + 60_000,
+            client_binding: [0x99; 16],
+        };
+        let wit2_k1 = ring.seal_ticket(&t_e1).unwrap();
+        assert_eq!(wit2_k1.len(), IMMORTAL_TICKET_V2_WIRE_LEN);
+        assert_eq!(&wit2_k1[0..4], IMMORTAL_TICKET_V2_MAGIC);
+        let wit1_k1 = t_e1.seal(&k1).unwrap();
+        assert_eq!(wit1_k1.len(), IMMORTAL_TICKET_WIRE_LEN);
+
+        // Duplicate kid MUST fail closed.
+        assert_eq!(
+            ring.rotate(1, k2.clone(), 5_000, now + 100),
+            Err(FrontierError::InvalidParams)
+        );
+
+        // Rotate kid 1 -> kid 2 with 5_000ms grace window.
+        ring.rotate(2, k2.clone(), 5_000, now + 100).unwrap();
+        assert_eq!(ring.active_kid(), Some(2));
+        assert_eq!(ring.current_epoch(), 2);
+        assert_eq!(ring.active_key_count(), 2);
+
+        // Both kid=1 (grace) and kid=2 (active) open cleanly during grace window!
+        assert_eq!(ring.open_ticket(&wit2_k1, now + 500).unwrap(), (t_e1, 1));
+        assert_eq!(ring.open_ticket(&wit1_k1, now + 500).unwrap(), (t_e1, 1));
+
+        // 1-bit tamper & kid-swap AAD attack MUST fail closed!
+        for pos in 0..wit2_k1.len() {
+            let mut tampered = wit2_k1.clone();
+            tampered[pos] ^= 0x01;
+            assert!(
+                ring.open_ticket(&tampered, now + 500).is_err(),
+                "tampered WIT2 byte {pos} must fail closed"
+            );
+        }
+        let mut swapped_kid = wit2_k1.clone();
+        swapped_kid[4..8].copy_from_slice(&2u32.to_be_bytes());
+        assert!(ring.open_ticket(&swapped_kid, now + 500).is_err());
+
+        // At capacity (2/2) with kid=1 unexpired at now+500 -> rotating to kid=3 MUST fail closed!
+        assert_eq!(
+            ring.rotate(3, k3.clone(), 5_000, now + 500),
+            Err(FrontierError::InvalidParams)
+        );
+
+        // After kid=1's grace window expires at now+5_100: kid=1 rejected, rotating to kid=3 succeeds!
+        assert!(ring.open_ticket(&wit2_k1, now + 5_100).is_err());
+        ring.rotate(3, k3.clone(), 5_000, now + 5_100).unwrap();
+        assert_eq!(ring.active_kid(), Some(3));
+        // Retired kid=1 can NEVER be reused.
+        assert_eq!(
+            ring.rotate(1, k4.clone(), 5_000, now + 5_200),
+            Err(FrontierError::InvalidParams)
+        );
+
+        let t_e2 = ImmortalTicket { epoch: 2, ..t_e1 };
+        let wit2_k2 = ImmortalTicket::open_v2(
+            &ImmortalTicket { epoch: 2, ..t_e1 }.seal_v2(2, &k2).unwrap(),
+            2,
+            &k2,
+            now + 5_200,
+        )
+        .map(|_| t_e2.seal_v2(2, &k2).unwrap())
+        .unwrap();
+        assert_eq!(ring.open_ticket(&wit2_k2, now + 5_200).unwrap(), (t_e2, 2));
+
+        // Revoke before epoch 3 -> immediately drops & zeroizes kid=2 AND disables legacy WIT1!
+        ring.revoke_before_epoch(3);
+        assert!(!ring.allow_legacy_wit1());
+        assert!(ring.set_allow_legacy_wit1(true).is_err());
+        assert!(ring.open_ticket(&wit2_k2, now + 5_200).is_err());
+        assert!(ring.open_ticket(&wit1_k1, now + 5_200).is_err());
+        assert_eq!(ring.active_key_count(), 1);
+
+        // Active kid=3 seals & opens WIT2 cleanly.
+        let t_e3 = ImmortalTicket { epoch: 3, ..t_e1 };
+        let wit2_k3 = ring.seal_ticket(&t_e3).unwrap();
+        assert_eq!(ring.open_ticket(&wit2_k3, now + 5_200).unwrap(), (t_e3, 3));
+    }
+
+    #[test]
+    fn immortal_replay_guard_with_keyring_tracks_wit2_and_wit1_nonces() {
+        let k1 = ImmortalClusterKey::new([0x51; 32]);
+        let k2 = ImmortalClusterKey::new([0x52; 32]);
+        let now = 1_700_000_000_000u64;
+        let mut ring = ImmortalKeyRing::with_policy(10, k1.clone(), 4, 30_000, true);
+        let mut guard = ImmortalReplayGuard::new(64);
+
+        let t1 = ImmortalTicket {
+            session_id: 4242,
+            epoch: 1,
+            last_acked_seq: 1,
+            created_ms: now,
+            expires_ms: now + 60_000,
+            client_binding: [0x22; 16],
+        };
+        let w1_wit1 = t1.seal(&k1).unwrap();
+        assert_eq!(
+            guard.open_and_verify_with_keyring(&w1_wit1, &ring, now + 10).unwrap(),
+            (t1, 10)
+        );
+        // Replayed WIT1 fails.
+        assert!(guard.open_and_verify_with_keyring(&w1_wit1, &ring, now + 10).is_err());
+
+        // Rotate to kid=20 and verify WIT2 nonce offset (&wire[8..20]).
+        ring.rotate(20, k2, 30_000, now + 20).unwrap();
+        let t2 = ImmortalTicket { epoch: 2, ..t1 };
+        let w2_wit2 = ring.seal_ticket(&t2).unwrap();
+        assert_eq!(w2_wit2.len(), IMMORTAL_TICKET_V2_WIRE_LEN);
+        assert_eq!(
+            guard.open_and_verify_with_keyring(&w2_wit2, &ring, now + 30).unwrap(),
+            (t2, 20)
+        );
+        // Replayed WIT2 fails.
+        assert!(guard.open_and_verify_with_keyring(&w2_wit2, &ring, now + 30).is_err());
+
+        // Downgraded epoch on WIT2 fails even with fresh nonce.
+        let t1_down = ImmortalTicket { epoch: 1, ..t1 };
+        let w1_down_wit2 = ring.seal_ticket(&t1_down).unwrap();
+        assert!(guard.open_and_verify_with_keyring(&w1_down_wit2, &ring, now + 40).is_err());
+    }
+
+    #[tokio::test]
+    async fn immortal_mesh_live_kms_rolling_rotation_cross_pod_and_revocation() {
+        let k1 = ImmortalClusterKey::new([0xA1; 32]);
+        let k2 = ImmortalClusterKey::new([0xA2; 32]);
+        let k3 = ImmortalClusterKey::new([0xA3; 32]);
+
+        let make_handler = |tag: &'static str| -> ServerHandler {
+            Arc::new(move |req: Vec<u8>| {
+                Box::pin(async move {
+                    let mut out = format!("{tag}:").into_bytes();
+                    out.extend_from_slice(&req);
+                    out
+                })
+            })
+        };
+
+        let cfg = WspTpConfig {
+            op_timeout_ms: 250,
+            handshake_timeout_ms: 400,
+            ..Default::default()
+        };
+
+        let ring_a = ImmortalKeyRing::new(1, k1.clone());
+        let pod_a = ImmortalMeshServer::start_with_keyring(
+            localhost(0),
+            localhost(0),
+            ring_a,
+            cfg.clone(),
+            make_handler("podA"),
+        )
+        .await
+        .expect("start pod A");
+
+        let mut ring_b = ImmortalKeyRing::new(1, k1.clone());
+        let now = current_unix_ms();
+        ring_b.rotate(2, k2.clone(), 60_000, now).unwrap();
+        ring_b.rotate(3, k3.clone(), 60_000, now + 1).unwrap();
+        let pod_b = ImmortalMeshServer::start_with_keyring(
+            localhost(0),
+            localhost(0),
+            ring_b,
+            cfg.clone(),
+            make_handler("podB"),
+        )
+        .await
+        .expect("start pod B");
+
+        let mut client = ImmortalMeshClient::connect(
+            pod_a.udp_addr(),
+            None,
+            pod_a.tcp_addr(),
+            cfg.clone(),
+        )
+        .await
+        .expect("connect pod A");
+
+        // Request 1 on Pod A with kid=1 -> receives WIT2 (100B, kid=1).
+        assert_eq!(client.send_immortal(b"r1").await.unwrap(), b"podA:r1");
+        let t1_wire = client.latest_ticket_wire().unwrap().to_vec();
+        assert_eq!(t1_wire.len(), IMMORTAL_TICKET_V2_WIRE_LEN);
+        assert_eq!(&t1_wire[0..4], IMMORTAL_TICKET_V2_MAGIC);
+        assert_eq!(u32::from_be_bytes([t1_wire[4], t1_wire[5], t1_wire[6], t1_wire[7]]), 1);
+
+        // Live-rotate Pod A to kid=2 while client still holds kid=1 ticket.
+        pod_a.rotate_cluster_key(2, k2, 60_000).await.unwrap();
+        assert_eq!(pod_a.active_key_kid().await, Some(2));
+        assert_eq!(client.send_immortal(b"r2").await.unwrap(), b"podA:r2");
+        let t2_wire = client.latest_ticket_wire().unwrap();
+        assert_eq!(u32::from_be_bytes([t2_wire[4], t2_wire[5], t2_wire[6], t2_wire[7]]), 2);
+
+        // Pod A shuts down -> client fails over to Pod B (which is already on kid=3 with kid=2 in grace).
+        pod_a.shutdown().await;
+        client
+            .failover_to_pod(pod_b.udp_addr(), pod_b.tcp_addr())
+            .await
+            .expect("failover to pod B");
+        assert_eq!(client.send_immortal(b"r3").await.unwrap(), b"podB:r3");
+        let t3_wire = client.latest_ticket_wire().unwrap().to_vec();
+        assert_eq!(u32::from_be_bytes([t3_wire[4], t3_wire[5], t3_wire[6], t3_wire[7]]), 3);
+
+        // Revoke epochs < 3 on Pod B and verify a stale kid=1 ticket fails closed on a fresh Pod C!
+        pod_b.revoke_cluster_keys_before(3).await;
+        assert_eq!(pod_b.active_key_epoch().await, 3);
+
+        let mut ring_c = ImmortalKeyRing::new(1, k1);
+        ring_c.rotate(3, k3, 60_000, current_unix_ms()).unwrap();
+        ring_c.revoke_before_epoch(2);
+        let pod_c = ImmortalMeshServer::start_with_keyring(
+            localhost(0),
+            localhost(0),
+            ring_c,
+            cfg,
+            make_handler("podC"),
+        )
+        .await
+        .expect("start pod C");
+
+        // Presenting an old kid=1 ticket (t1_wire) to Pod C after epoch 1 was revoked MUST fail closed.
+        let mut stale_client = ImmortalMeshClient::connect(
+            pod_c.udp_addr(),
+            None,
+            pod_c.tcp_addr(),
+            WspTpConfig {
+                op_timeout_ms: 250,
+                handshake_timeout_ms: 400,
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("connect pod C");
+        stale_client.latest_ticket_wire = t1_wire.to_vec();
+        stale_client.pending_migration = true;
+        assert!(stale_client.send_immortal(b"stolen-kid1").await.is_err());
+        assert!(pod_c.stats().ticket_rejections >= 1);
+
+        stale_client.close().await;
+        client.close().await;
+        pod_b.shutdown().await;
+        pod_c.shutdown().await;
     }
 }

@@ -554,7 +554,7 @@ enum ClientConnHandle {
     Quic(QuicWspClient, Vec<tokio::task::JoinHandle<()>>),
     Ws(WsWspClient, Vec<tokio::task::JoinHandle<()>>),
     H3(H3SseClient, Vec<tokio::task::JoinHandle<()>>),
-    Wt(WebTransportClient, Vec<tokio::task::JoinHandle<()>>),
+    Wt(Box<WebTransportClient>, Vec<tokio::task::JoinHandle<()>>),
 }
 
 impl ClientConnHandle {
@@ -582,7 +582,7 @@ impl ClientConnHandle {
                 for t in tasks {
                     t.abort();
                 }
-                c.close();
+                (*c).close();
             }
         }
     }
@@ -845,7 +845,7 @@ async fn connect_and_subscribe_client_cfg(
                         t2.apply_item(item).await;
                     }
                 });
-                Ok((ClientConnHandle::Wt(client, vec![h1, h2]), diag))
+                Ok((ClientConnHandle::Wt(Box::new(client), vec![h1, h2]), diag))
             } else {
                 let client = WebTransportClient::connect(
                     target_addr,
@@ -878,7 +878,7 @@ async fn connect_and_subscribe_client_cfg(
                         t2.apply_item(item).await;
                     }
                 });
-                Ok((ClientConnHandle::Wt(client, vec![h1, h2]), diag))
+                Ok((ClientConnHandle::Wt(Box::new(client), vec![h1, h2]), diag))
             }
         }
     }
@@ -922,6 +922,7 @@ pub async fn run_single_benchmark(
     .await
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn run_single_configured_benchmark(
     suite_name: &str,
     run_cfg: R1RunConfig,
@@ -1048,14 +1049,14 @@ pub async fn run_single_configured_benchmark(
     let mut observed_tls = TlsDiagnostics::default();
     let mut failure_reason: Option<String> = None;
 
-    for i in 0..cfg.num_clients {
+    for (i, tracker) in trackers.iter().enumerate().take(cfg.num_clients) {
         match connect_and_subscribe_client_cfg(
             &run_cfg,
             target_addr,
             i,
             tls,
             &limits,
-            trackers[i].clone(),
+            tracker.clone(),
             false,
         )
         .await
@@ -1288,12 +1289,12 @@ pub async fn run_single_configured_benchmark(
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        for c in 0..cfg.num_clients {
-            if trackers[c].continuity_violation.load(Ordering::SeqCst) && failure_reason.is_none() {
+        for (c, tracker) in trackers.iter().enumerate().take(cfg.num_clients) {
+            if tracker.continuity_violation.load(Ordering::SeqCst) && failure_reason.is_none() {
                 failure_reason =
                     Some(format!("client {c} observed patch base_revision continuity violation"));
             }
-            if let Some(ref e) = *trackers[c].error_seen.lock().await {
+            if let Some(ref e) = *tracker.error_seen.lock().await {
                 if failure_reason.is_none() {
                     failure_reason = Some(format!("client {c} observed stream error: {e}"));
                 }
@@ -1419,8 +1420,10 @@ pub async fn run_contention_single(
 
     let storage = Storage::open_file(&db_path).expect("contention sqlite");
     let auth = AuthManager::new_phase0_fixture();
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0; // Measure real transport/queue latency without artificial 20ms coalescing delay!
+    let limits = Limits {
+        batch_deadline_ms: 0, // Measure real transport/queue latency without artificial 20ms coalescing delay!
+        ..Default::default()
+    };
     let engine = WspEngine::new(
         storage,
         auth,
@@ -1511,14 +1514,14 @@ pub async fn run_contention_single(
     let mut observed_tls = TlsDiagnostics::default();
     let mut failure_reason: Option<String> = None;
 
-    for i in 0..num_cnt_clients {
+    for (i, tracker) in trackers.iter().enumerate().take(num_cnt_clients) {
         match connect_and_subscribe_client_cfg(
             &run_cfg,
             target_addr,
             i,
             tls,
             &limits,
-            trackers[i].clone(),
+            tracker.clone(),
             false,
         )
         .await
@@ -1564,7 +1567,7 @@ pub async fn run_contention_single(
         set_phase(PHASE_STEADY);
         measure_steady.store(true, Ordering::SeqCst);
 
-        let duration = Duration::from_secs(cfg.duration_secs.min(20).max(5));
+        let duration = Duration::from_secs(cfg.duration_secs.clamp(5, 20));
         let stop_at = Instant::now() + duration;
 
         // Task A: Continuous 64 KiB bulk snapshot re-subscriptions + 64 KiB AI context bursts on client 0!

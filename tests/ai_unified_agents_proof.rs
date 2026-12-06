@@ -3,11 +3,11 @@
 //! Proves end-to-end over ONE unified live Post-Quantum (`X25519 + ML-KEM-768`) `WSP-TP`
 //! connection:
 //! - Exp 1: 16 Concurrent AI Subagents + Urgent FIM Autocomplete + 12B Lane-0 `CancelEpoch`
-//!          + 16x32 KiB Bulk Context Uploads multiplexed via `UnifiedAgentMux` over ONE live
-//!          PQ `WSP-TP` connection (Clean & 3% Burst-Loss 30 ms WAN) — ZERO HoL blocking,
-//!          >0.99 16-agent Jain Fairness, >90% wire savings vs HTTP/2+SSE+JSON-RPC MCP!
+//!   + 16x32 KiB Bulk Context Uploads multiplexed via `UnifiedAgentMux` over ONE live
+//!     PQ `WSP-TP` connection (Clean & 3% Burst-Loss 30 ms WAN) — ZERO HoL blocking,
+//!     >0.99 16-agent Jain Fairness, >90% wire savings vs HTTP/2+SSE+JSON-RPC MCP!
 //! - Exp 2: Nuclear-Fast Zero-Copy Coalesced Token Batcher (`AiTokenBatch::encode_into_scratch`
-//!          + `decode`) throughput benchmark across 1,000,000 real LLM tokens!
+//!   + `decode`) throughput benchmark across 1,000,000 real LLM tokens!
 //! - Exp 3: Compact Binary MCP / Agent Tool-Call Codec vs JSON-RPC MCP across 500 tool calls!
 //! - Exp 4: Instant 0-RTT Unified AI Connection Reconnect (<1 ms loopback resume + live stream)!
 //!
@@ -184,9 +184,11 @@ async fn test_ai_unified_multi_agent_nuclear_speed_suite() {
     assert!(agent_jfi >= 0.99, "16-agent Lane 2 DRR Jain Fairness must be >= 0.99, got {agent_jfi:.4}");
 
     // Now ship live scheduled frames over ONE single unified PQ WSP-TP connection through 3% burst-loss 30ms WAN!
-    let mut wan_cfg = WspTpConfig::default();
-    wan_cfg.fec_enabled = true;
-    wan_cfg.fec_initial_loss_hint = 0.03;
+    let wan_cfg = WspTpConfig {
+        fec_enabled: true,
+        fec_initial_loss_hint: 0.03,
+        ..Default::default()
+    };
     let ai_srv = WspTpServer::bind_with_handler(
         "127.0.0.1:0".parse().unwrap(),
         wan_cfg.clone(),

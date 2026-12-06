@@ -36,7 +36,9 @@ cargo audit
 | **End-to-End Post-Quantum Server Auth (`NIST FIPS 204 ML-DSA-65`) + MITM Rejection** | [`crates/wsp-transport/src/crypto.rs`](crates/wsp-transport/src/crypto.rs), [`transport.rs`](crates/wsp-transport/src/transport.rs) | `cargo test --release --test wsp_transport_vs_quic -- --nocapture` |
 | **Continuous PQ Double Ratchet (Forward Secrecy + 1-Step Quantum Self-Healing after RAM Theft)** | [`crates/wsp-transport/src/hyper_frontier.rs`](crates/wsp-transport/src/hyper_frontier.rs) (`PqDoubleRatchetPeer`) | `cargo test --release --test hyper_frontier_proof -- --nocapture` |
 | **Zero-Downgrade PQ-Encrypted TCP Fallback (`X25519 + ML-KEM-768` + `AES-256-GCM`)** | [`crates/wsp-transport/src/tunnel.rs`](crates/wsp-transport/src/tunnel.rs) (`TcpFallbackCipher`) | `cargo test --release --package wsp-transport test_tcp_fallback_pq_aead_tamper_and_replay_fail_closed` |
-| **Stateless AEAD `ImmortalTicket` Sealing, 1-Bit Tamper, Expiry & Anti-Replay** | [`crates/wsp-transport/src/immortal.rs`](crates/wsp-transport/src/immortal.rs) (`ImmortalTicket`, `ImmortalReplayGuard`) | `cargo test --release --test google_scale_chaos_proof -- --nocapture` |
+| **Stateless AEAD `ImmortalTicket` (`WIT2` `100B`), Multi-Key KMS Rolling Rotation & Anti-Replay** | [`crates/wsp-sec/src/lib.rs`](crates/wsp-sec/src/lib.rs) (`KmsEpochPolicy`), [`crates/wsp-transport/src/immortal.rs`](crates/wsp-transport/src/immortal.rs) (`ImmortalKeyRing`, `ImmortalReplayGuard`) | `cargo test --release --test kms_chaos_and_stress_proof -- --nocapture` |
+| **0-RTT `ResumptionTicket` 4-Key Grace Ring & Revocation** | [`crates/wsp-transport/src/crypto.rs`](crates/wsp-transport/src/crypto.rs) (`ServerCryptoState`) | `cargo test --release --package wsp-transport crypto` |
+| **Executable Formal State-Machine Model Checker (Equation 20 $\mathcal{I}_{\text{WSP-TP}}$, 200K BFS States, 6 Mutants)** | [`tests/formal_model_checker.rs`](tests/formal_model_checker.rs), [`docs/formal/`](docs/formal/) | `cargo test --release --test formal_model_checker -- --nocapture` |
 | **AI Token Traffic-Analysis Defense (`PrivacyShaper` Padmé-Geodesic + $\varepsilon$-DP Jitter)** | [`crates/wsp-transport/src/hyper_frontier.rs`](crates/wsp-transport/src/hyper_frontier.rs) (`PrivacyShaper`) | `cargo test --release --test hyper_frontier_proof -- --nocapture` |
 | **HTTP Request Smuggling (`CL.TE` / `TE.CL` / Duplicate `CL`) & CRLF Rejection** | [`crates/wsp-transport/src/immortal.rs`](crates/wsp-transport/src/immortal.rs) (`validate_http_headers`) | `cargo test --release --package wsp-transport http_bridge_rejects_crlf_injection_and_smuggling` |
 | **Decompression-Bomb & Hostile Wire Decoder Fuzzing (`0` Panics / `0` OOMs)** | `LzRansSuperCodec`, `ContextMerkleDeltaCodec`, `ZipfBpeRansCodec`, `UniversalHttpBridge`, `AiTokenBatch` | `cargo test --release --test hyper_frontier_proof -- --nocapture` & `google_scale_chaos_proof` |
@@ -59,7 +61,15 @@ cargo test --release --test google_scale_chaos_proof -- --nocapture
 
 # 16-agent unified PQ connection + 1M-token coalesced batcher + 0-RTT instant resume
 cargo test --release --test ai_unified_agents_proof -- --nocapture
+
+# Executable Rust BFS formal state-machine model checker (200K states, 0 counterexamples, 6/6 mutants)
+cargo test --release --test formal_model_checker -- --nocapture
+
+# Multi-key KMS rolling rotation under network chaos, 32-agent swarm preemption & scratch-reuse bench
+cargo test --release --test kms_chaos_and_stress_proof -- --nocapture
 ```
+
+See [`docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md`](docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md) for Equations 18–20, KMS `WIT2` ring details, and ProVerif/Tamarin/BFS verification specifications.
 
 ---
 
@@ -67,10 +77,10 @@ cargo test --release --test ai_unified_agents_proof -- --nocapture
 
 We explicitly call out what has **not** yet been completed externally so auditors can prioritize high-impact reviews:
 
-1. **Formal Symbolic Crypto Proof:** The custom 1-RTT `X25519 + ML-KEM-768` + `ML-DSA-65` transcript and `PqDoubleRatchet` have empirical active-adversary tests (`0` leaks / `0` forgeries), but have **not yet** been formally verified in ProVerif or Tamarin.
+1. **External ProVerif / Tamarin Solver Execution:** Full symbolic specifications are authored in [`docs/formal/wsp_tp_handshake_and_ratchet.pv`](docs/formal/wsp_tp_handshake_and_ratchet.pv) (ProVerif) and [`docs/formal/wsp_tp_immortal_kms.spthy`](docs/formal/wsp_tp_immortal_kms.spthy) (Tamarin), and our executable Rust BFS state-machine model checker ([`tests/formal_model_checker.rs`](tests/formal_model_checker.rs)) explores `200,000` distinct states with `0` counterexamples and `6/6` negative-mutation detections. External execution via `proverif` and `tamarin-prover` binaries in environments with those provers installed (plus third-party cryptographic audit) remains an external gate.
 2. **Side-Channel Timing Review:** Core AEAD, X25519, ML-KEM-768, and ML-DSA-65 primitives delegate to `ring`, `aws-lc-rs`, and `fips204`. Custom framing (`wsp-varint`, `LzRansSuperCodec`, `UniversalHttpBridge`) is designed for public/compressed lengths and fail-closed bounds, and welcomes constant-time review on secret-adjacent paths.
 3. **Real Multi-Region Internet / ISP Shadow Trials:** Current WAN proofs use deterministic local impairment proxies (`UdpImpairmentProxy` and `ChaosUdpProxy`). Real-world cross-continent cloud + 5G/Starlink field calibration against middleboxes and competing internet BBR/CUBIC traffic is the next deployment milestone.
-4. **Cluster Ticket Key Rotation (KMS/SPIFFE):** `ImmortalClusterKey` supports zeroizing symmetric keys; production fleet deployments should layer automated KMS key-ID rotation with grace windows.
+4. **Fleet KMS/SPIFFE Control-Plane Distribution:** `ImmortalKeyRing` + `wsp_sec::KmsEpochPolicy` (`WIT2` `100B` with `kid` AAD, bounded grace windows, anti-downgrade `WIT1` lockout, and immediate zeroization on `revoke_before_epoch`) and `ServerCryptoState` (`MAX_PREVIOUS_TICKET_KEYS = 4`) are implemented and verified; production fleets should wire an external Vault/KMS/SPIFFE distributor into `ImmortalMeshServer::rotate_cluster_key` & `revoke_cluster_keys_before`.
 
 ---
 

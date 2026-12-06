@@ -1,0 +1,69 @@
+{
+  "all_passed": true,
+  "exp_1_kms_rolling_rotation_chaos": {
+    "chaos_profile": {
+      "burst_loss_rate": 0.05,
+      "dup_prob": 0.2,
+      "reorder_prob": 0.25
+    },
+    "double_executions": 0,
+    "dropped_connections": 0,
+    "grace_kid1_upgraded_to_wit2_kid3": true,
+    "pod_b_ticket_rejections": 6,
+    "pod_b_ticket_resumptions": 1,
+    "post_revocation_attacks_accepted": 0,
+    "post_revocation_attacks_tested": 6,
+    "requests_succeeded": 33,
+    "rotations_executed": [
+      "kid=1 (epoch=1)",
+      "kid=2 (epoch=2)",
+      "kid=3 (epoch=3)"
+    ],
+    "wit2_wire_len_bytes": 100
+  },
+  "exp_2_32_agent_swarm_and_fuzz": {
+    "adversarial_fuzz_checks": 6000,
+    "adversarial_fuzz_panics": 0,
+    "bulk_context_bytes_per_agent": 65536,
+    "concurrent_agents": 32,
+    "hol_stalls": 0,
+    "jain_fairness_index_32_agents": 1.0,
+    "lane0_cancel_frames": 32,
+    "lane2_tool_calls_total": 256,
+    "live_pq_frames_verified": 32,
+    "stale_fim_batches_purged": 96,
+    "stale_fim_leaks": 0
+  },
+  "exp_3_scratch_reuse_benchmark": {
+    "ai_token_batch_mdl": {
+      "alloc_us_per_call": 26.517533333333336,
+      "byte_identical": true,
+      "iterations": 3000,
+      "scratch_us_per_call": 24.697333333333333,
+      "speedup_x": 1.0737002645359823
+    },
+    "cauchy_fec_k16_r4": {
+      "alloc_mb_per_sec": 1467.7604836330756,
+      "alloc_us_per_call": 12.47516,
+      "byte_identical": true,
+      "iterations": 5000,
+      "scratch_mb_per_sec": 1598.8364795388222,
+      "scratch_us_per_call": 11.452420000000002,
+      "speedup_x": 1.0893033961381087
+    },
+    "supercodec_4kib": {
+      "alloc_mb_per_sec": 45.47820476281121,
+      "alloc_us_per_call": 97.00685,
+      "byte_identical": true,
+      "iterations": 2000,
+      "raw_bytes": 4626,
+      "scratch_mb_per_sec": 42.13303460976578,
+      "scratch_us_per_call": 104.70875,
+      "speedup_x": 0.9264445426003081,
+      "wire_bytes": 267
+    }
+  },
+  "safe_rust_forbid_unsafe": true,
+  "suite": "wsp_tp_kms_chaos_and_32_agent_stress_proof",
+  "total_wall_ms": 2689.2947
+}

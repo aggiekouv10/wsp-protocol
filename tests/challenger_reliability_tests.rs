@@ -652,13 +652,13 @@ process.stdout.write(JSON.stringify(results));
     // Check depth 16/17 in JS
     let d16_bytes = hex::decode(resp["js_depth16_hex"].as_str().unwrap()).unwrap();
     decode_invoke(&wrap_invoke(&d16_bytes), &limits).expect("Rust decodes JS depth 16");
-    assert_eq!(resp["js_depth17_encoded"].as_bool().unwrap(), false);
+    assert!(!resp["js_depth17_encoded"].as_bool().unwrap());
     assert_eq!(resp["js_depth17_err"].as_str().unwrap(), "JSON_DEPTH_EXCEEDED");
 
     // Check JS non-finite f64 handling vs Rust raw IEEE-754 non-finite decode (big-endian wire format)
     let nonfinite_arr = resp["js_nonfinite_checks"].as_array().unwrap();
     for item in nonfinite_arr {
-        assert_eq!(item["accepted"].as_bool().unwrap(), false);
+        assert!(!item["accepted"].as_bool().unwrap());
         assert_eq!(item["code"].as_str().unwrap(), "INVALID_FRAME");
     }
     for bad_f in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
@@ -858,8 +858,10 @@ async fn probe_session_resume_reset_snapshot_chunk_patch_ordering() {
     // Test SessionResume on wss-bin and webtransport when replay is expired (triggers Reset + SnapshotChunks)
     // AND concurrent Patches are published simultaneously!
     let tls = LabTlsMaterial::generate();
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let storage = Storage::open_in_memory().unwrap();
     let auth = AuthManager::new_phase0_fixture();
     let engine = WspEngine::new(storage, auth, limits.clone(), "epoch-res-1");
@@ -1024,8 +1026,10 @@ async fn repro_quic_resume_v1_compression_none_mismatch() {
     // 2. Client QuicWspClient::resume_v1 decodes AuthOk using caller's `codec` (`CompressionMode::None`)
     //    and reuses caller's `codec` instead of `auth_ok_v1.negotiated.to_flags()`.
     let tls = LabTlsMaterial::generate();
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let engine = WspEngine::new(
         Storage::open_in_memory().unwrap(),
         AuthManager::new_phase0_fixture(),
@@ -1106,8 +1110,10 @@ async fn probe_quic_resume_v1_under_deflate_silently_drops_auth_mac() {
     // silently sets `auth_mac = false` in `negotiated` even when client requested `auth_mac = true`,
     // matching `mac_ctx = None` at line 791.
     let tls = LabTlsMaterial::generate();
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let engine = WspEngine::new(
         Storage::open_in_memory().unwrap(),
         AuthManager::new_phase0_fixture(),
@@ -1180,8 +1186,10 @@ async fn repro_quic_session_resume_patch_before_snapshot_chunk() {
     // Because SessionResume forwarding loops do not defer Patch behind SnapshotChunks,
     // Interactive Patch is popped and delivered BEFORE SnapshotChunk!
     let tls = LabTlsMaterial::generate();
-    let mut limits = Limits::default();
-    limits.batch_deadline_ms = 0;
+    let limits = Limits {
+        batch_deadline_ms: 0,
+        ..Default::default()
+    };
     let engine = WspEngine::new(
         Storage::open_in_memory().unwrap(),
         AuthManager::new_phase0_fixture(),

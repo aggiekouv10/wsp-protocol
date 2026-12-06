@@ -22,7 +22,8 @@ use wsp_transport::cc::{simulate_bottleneck, CcAlgo, LinkScenario};
 use wsp_transport::immortal::{
     HttpMethod, ImmortalClusterKey, ImmortalEnvelope, ImmortalMeshClient, ImmortalMeshServer,
     ImmortalReplayGuard, ImmortalTicket, MeshPathKind, PredictiveMultipathBlackoutOracle,
-    UniversalHttpBridge, WspHttpRequest, WspHttpResponse, IMMORTAL_TICKET_WIRE_LEN,
+    UniversalHttpBridge, WspHttpRequest, WspHttpResponse, IMMORTAL_TICKET_V2_WIRE_LEN,
+    IMMORTAL_TICKET_WIRE_LEN,
 };
 use wsp_transport::transport::{
     ImpairmentConfig, ServerHandler, UdpImpairmentProxy, WspTpClient, WspTpConfig, WspTpServer,
@@ -238,9 +239,11 @@ async fn test_google_scale_chaos_immortal_and_100b_proof() {
     println!("==============================================================================================");
 
     let cluster_key = ImmortalClusterKey::generate().expect("generate cluster key");
-    let mut fast_cfg = WspTpConfig::default();
-    fast_cfg.op_timeout_ms = 600;
-    fast_cfg.handshake_timeout_ms = 1200;
+    let fast_cfg = WspTpConfig {
+        op_timeout_ms: 600,
+        handshake_timeout_ms: 1200,
+        ..Default::default()
+    };
 
     // -------------------------------------------------------------------------
     // Chaos 1: Live Hard-Cut Multi-Path Zero-Drop Failover (50 Requests, Sever UDP Mid-Stream!)
@@ -357,7 +360,10 @@ async fn test_google_scale_chaos_immortal_and_100b_proof() {
         assert_eq!(r, format!("IMMORTAL-ACK:{m}").into_bytes());
     }
     let ticket_bytes = client_2.latest_ticket_wire().expect("sealed ticket").len();
-    assert_eq!(ticket_bytes, IMMORTAL_TICKET_WIRE_LEN);
+    assert!(
+        ticket_bytes == IMMORTAL_TICKET_WIRE_LEN || ticket_bytes == IMMORTAL_TICKET_V2_WIRE_LEN,
+        "unexpected sealed ticket length: {ticket_bytes}"
+    );
 
     // HARD CRASH POD A!
     pod_a.shutdown().await;
@@ -455,9 +461,11 @@ async fn test_google_scale_chaos_immortal_and_100b_proof() {
             srv_t.local_addr(),
             ImpairmentConfig { one_way_delay_ms: 10, jitter_ms: 2, loss_rate: 0.10, burst_loss_prob: 0.20, seed: 0x3005 },
         ).await.unwrap();
-        let mut cfg10 = WspTpConfig::default();
-        cfg10.fec_enabled = true;
-        cfg10.fec_initial_loss_hint = 0.10;
+        let cfg10 = WspTpConfig {
+            fec_enabled: true,
+            fec_initial_loss_hint: 0.10,
+            ..Default::default()
+        };
         let mut c = WspTpClient::connect(p.local_addr(), cfg10).await.unwrap();
         for i in 0..8 {
             let msg = format!("loss10-{i}");
@@ -720,7 +728,8 @@ async fn test_google_scale_chaos_immortal_and_100b_proof() {
         handles.push(thread::spawn(move || -> u64 {
             let mut oracle = PredictiveMultipathBlackoutOracle::new(20.0);
             let mut acc = 0x517C_C1B7_2722_0A95u64 ^ (tid as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-            let mut s = 0xD1B5_4A32_D192_ED03u64.wrapping_add(tid as u64 * 0xBF58_476D_1CE4_E5B9);
+            let mut s = 0xD1B5_4A32_D192_ED03u64
+                .wrapping_add((tid as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9));
             let batch = 2000u64;
             let outer = count / batch;
             for _ in 0..outer {

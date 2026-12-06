@@ -477,7 +477,7 @@ async fn test_ide_frontier_and_fair_iw10_50b_proof() {
                 let cur = ((s >> 16) & 0xFFFF) as u32;
                 let age = ((s >> 32) & 0xFF) as f64;
                 let u = SpeculativeFimEngine::utility(gen, cur, age, 0.01);
-                debug_assert!(u >= 0.0 && u <= 1.0 && u.is_finite());
+                debug_assert!((0.0..=1.0).contains(&u) && u.is_finite());
                 let f = CancelEpochFrame::new((s & 0xFF) as u32, gen, CANCEL_EPOCH_FLAG_PREEMPT_LANE0);
                 let enc = f.encode();
                 // Fold 1,000 invariant evaluations per outer step with zero elision

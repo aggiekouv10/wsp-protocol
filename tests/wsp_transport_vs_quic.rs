@@ -548,7 +548,7 @@ fn run_micro_benchmarks() -> Vec<MicroBenchMetric> {
             let repairs = enc.encode_repair(b as u32, &refs).unwrap();
             sink ^= repairs[0].data[0];
         }
-        assert!(sink < 255 || sink == 255);
+        std::hint::black_box(sink);
         let elapsed_s = t0.elapsed().as_secs_f64();
         let total_bytes = blocks as f64 * (16.0 * 1200.0);
         results.push(MicroBenchMetric {
@@ -570,7 +570,7 @@ fn run_micro_benchmarks() -> Vec<MicroBenchMetric> {
         let present: Vec<(usize, Vec<u8>)> = shards
             .iter()
             .enumerate()
-            .filter(|(i, _)| !matches!(i, 4 | 5 | 6 | 7))
+            .filter(|(i, _)| !matches!(i, 4..=7))
             .map(|(i, s)| (i, s.clone()))
             .collect();
         let blocks = 4_000u64;
@@ -1175,11 +1175,13 @@ async fn test_wsp_transport_vs_quic_head_to_head() {
             &bulk_msgs,
         ),
     ] {
-        let mut wsp_cfg = WspTpConfig::default();
-        wsp_cfg.fec_enabled = true;
-        wsp_cfg.adaptive_fec = true;
-        wsp_cfg.fec_initial_loss_hint = 0.0;
-        wsp_cfg.coalescing = true;
+        let wsp_cfg = WspTpConfig {
+            fec_enabled: true,
+            adaptive_fec: true,
+            fec_initial_loss_hint: 0.0,
+            coalescing: true,
+            ..Default::default()
+        };
         let w = bench_wsp_tp_transfer("WSP-TP (Coalesced + Adaptive FEC=0)", scen, imp, wsp_cfg, msgs).await;
         let q = bench_quic_v1_transfer(&tls, scen, imp, msgs).await;
         println!(
@@ -1209,13 +1211,15 @@ async fn test_wsp_transport_vs_quic_head_to_head() {
             burst_loss_prob: burst,
             seed,
         };
-        let mut wsp_cfg = WspTpConfig::default();
-        wsp_cfg.fec_enabled = true;
-        wsp_cfg.adaptive_fec = true;
-        wsp_cfg.fec_k = 8;
-        wsp_cfg.fec_r_max = 4;
-        wsp_cfg.fec_initial_loss_hint = hint;
-        wsp_cfg.coalescing = true;
+        let wsp_cfg = WspTpConfig {
+            fec_enabled: true,
+            adaptive_fec: true,
+            fec_k: 8,
+            fec_r_max: 4,
+            fec_initial_loss_hint: hint,
+            coalescing: true,
+            ..Default::default()
+        };
 
         let w = bench_wsp_tp_transfer("WSP-TP (Adaptive Cauchy FEC + GDVC)", scen, imp, wsp_cfg, &wan_msgs).await;
         let q = bench_quic_v1_transfer(&tls, scen, imp, &wan_msgs).await;
