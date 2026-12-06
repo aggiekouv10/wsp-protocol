@@ -1,0 +1,11 @@
+{
+  "browser_tls_addr": "127.0.0.1:8446",
+  "browser_tls_url": "https://127.0.0.1:8446",
+  "dashboard_http_url": "http://127.0.0.1:8090",
+  "h3_addr": "127.0.0.1:8444",
+  "quic_addr": "127.0.0.1:4433",
+  "spki_pin": "o6c7Nfzw12LaQqF9Y3tN9dJl9uAF0GcV1+yQ3pcXM4g=",
+  "ws_addr": "127.0.0.1:8443",
+  "wt_addr": "127.0.0.1:8445",
+  "wt_cert_sha256_base64": "aNlF3DQBojLu4FgDfCQjYZvwtBYa6mVmC9Phu3RbMC8="
+}

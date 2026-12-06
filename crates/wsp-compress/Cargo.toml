@@ -1,0 +1,13 @@
+[package]
+name = "wsp-compress"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.81"
+description = "Zero-dependency, #![no_std], #![forbid(unsafe_code)] pure-Rust RFC 1951 (deflate-raw) compression library with CRIME/BREACH protection and strict decompression-bomb guards."
+license = "MIT OR Apache-2.0"
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]

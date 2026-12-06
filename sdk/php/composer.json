@@ -1,0 +1,25 @@
+{
+  "name": "wsp-protocol/sdk",
+  "description": "Zero-dependency PHP 8+ native FFI SDK for WSP (wsp/1) wire codec, HKDF/HMAC-SHA256 frame MAC, NIST FIPS 204 ML-DSA-65 PQ selfcheck, and live Post-Quantum QUIC client",
+  "type": "library",
+  "license": "MIT",
+  "keywords": [
+    "wsp",
+    "quic",
+    "post-quantum",
+    "ml-kem",
+    "ml-dsa",
+    "ffi",
+    "wire-protocol"
+  ],
+  "require": {
+    "php": ">=8.1",
+    "ext-ffi": "*",
+    "ext-json": "*"
+  },
+  "autoload": {
+    "psr-4": {
+      "WspProtocol\\": "src/"
+    }
+  }
+}

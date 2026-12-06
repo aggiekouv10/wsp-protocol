@@ -1,8 +1,11 @@
 use crate::auth::{AuthManager, Principal};
+use crate::codec::binary::encode_snapshot_chunk;
+use crate::codec::CodecStreamState;
 use crate::contract::{
     ActionRecord, AiContextOpReq, AiContextRevision, AiEvent, AiEventKind, AiInvokeReq, ErrorCode,
-    InvokeReq, Limits, PatchMsg, PatchOp, PositionRecord, QuoteRecord, RecordValue, ResetMsg,
-    ResourceKind, SnapshotMsg, SubscribeReq, WspError,
+    InvokeReq, Limits, MsgType, OptimizationFlags, PatchMsg, PatchOp, PositionRecord, QuoteRecord,
+    RecordValue, ResetMsg, ResourceKind, SessionResumeReq, SnapshotChunkMsg, SnapshotMsg,
+    SubscribeReq, TrafficClass, WspError, SNAPSHOT_CHUNK_MAX_BYTES,
 };
 use crate::storage::{now_ms, Storage};
 use std::collections::{BTreeMap, HashMap, VecDeque};
@@ -42,6 +45,7 @@ struct QueueInner {
 pub struct SubQueue {
     inner: Mutex<QueueInner>,
     notify: Notify,
+    urgent_notify: Notify,
     is_private: bool,
     principal: Principal,
     auth: AuthManager,
@@ -68,6 +72,7 @@ impl SubQueue {
                 closed: false,
             }),
             notify: Notify::new(),
+            urgent_notify: Notify::new(),
             is_private,
             principal,
             auth,
@@ -86,6 +91,7 @@ impl SubQueue {
             inner.queued_bytes = 0;
             inner.overflowed = true;
             self.notify.notify_waiters();
+            self.urgent_notify.notify_waiters();
             return false;
         }
         // Coalesce consecutive Patch events into a single batch while staying strictly below max_frame_bytes.
@@ -249,6 +255,7 @@ struct ResourceHub {
     replay: VecDeque<ReplayEntry>,
     replay_bytes: usize,
     subscribers: HashMap<u64, Arc<SubQueue>>,
+    v1_subscribers: HashMap<u64, Arc<PriorityOutboundQueue>>,
 }
 
 impl ResourceHub {
@@ -261,6 +268,7 @@ impl ResourceHub {
             replay: VecDeque::new(),
             replay_bytes: 0,
             subscribers: HashMap::new(),
+            v1_subscribers: HashMap::new(),
         }
     }
 
@@ -301,6 +309,16 @@ impl ResourceHub {
         }
         for sub_id in dead {
             self.subscribers.remove(&sub_id);
+        }
+
+        let mut dead_v1 = Vec::new();
+        for (sub_id, q) in &self.v1_subscribers {
+            if !q.push(OutboundItem::Stream(patch.clone())) {
+                dead_v1.push(*sub_id);
+            }
+        }
+        for sub_id in dead_v1 {
+            self.v1_subscribers.remove(&sub_id);
         }
         rev
     }
@@ -618,7 +636,9 @@ impl WspEngine {
                 .cloned(),
         };
         if let Some(hub_arc) = hub_arc {
-            hub_arc.lock().expect("hub lock").subscribers.remove(&sub_id);
+            let mut hub = hub_arc.lock().expect("hub lock");
+            hub.subscribers.remove(&sub_id);
+            hub.v1_subscribers.remove(&sub_id);
         }
     }
 
@@ -952,5 +972,738 @@ impl Drop for StreamSlotGuard {
                 map.remove(&self.principal_id);
             }
         }
+    }
+}
+
+// ============================================================================
+// wsp/1 Additive Engine Helpers: Chunking, 3-Lane Priority Queue, Resume
+// ============================================================================
+
+/// Split a `SnapshotMsg` into bounded `SnapshotChunkMsg` slices (`<= max_chunk_bytes`,
+/// defaulting to `SNAPSHOT_CHUNK_MAX_BYTES = 4096`) measured against compact binary chunk encoding.
+pub fn chunk_snapshot(snap: &SnapshotMsg, max_chunk_bytes: usize) -> Vec<SnapshotChunkMsg> {
+    let limit = max_chunk_bytes.max(128);
+    if snap.records.is_empty() {
+        return vec![SnapshotChunkMsg {
+            resource: snap.resource.clone(),
+            epoch: snap.epoch.clone(),
+            revision: snap.revision,
+            chunk_index: 0,
+            total_chunks: 1,
+            records: Vec::new(),
+        }];
+    }
+
+    let mut batches: Vec<Vec<RecordValue>> = Vec::new();
+    let mut current: Vec<RecordValue> = Vec::new();
+
+    for rec in &snap.records {
+        current.push(rec.clone());
+        let probe = SnapshotChunkMsg {
+            resource: snap.resource.clone(),
+            epoch: snap.epoch.clone(),
+            revision: snap.revision,
+            chunk_index: 0,
+            total_chunks: 1,
+            records: current.clone(),
+        };
+        let encoded_len = encode_snapshot_chunk(&probe).len();
+        if encoded_len > limit && current.len() > 1 {
+            let last = current.pop().unwrap();
+            batches.push(current);
+            current = vec![last];
+        }
+    }
+    if !current.is_empty() {
+        batches.push(current);
+    }
+
+    let total_chunks = batches.len() as u32;
+    batches
+        .into_iter()
+        .enumerate()
+        .map(|(idx, records)| SnapshotChunkMsg {
+            resource: snap.resource.clone(),
+            epoch: snap.epoch.clone(),
+            revision: snap.revision,
+            chunk_index: idx as u32,
+            total_chunks,
+            records,
+        })
+        .collect()
+}
+
+/// Client/receiver-side causal reassembler for Opt C `SnapshotChunkMsg` sequences.
+/// Ensures `Snapshot` records are applied and `revision` advances only once all
+/// chunks `0..total_chunks-1` arrive, buffering any early `PatchMsg`s in the meantime.
+#[derive(Debug, Default, Clone)]
+pub struct SnapshotReassembler {
+    pending: Option<PendingSnapshot>,
+    buffered_patches: Vec<PatchMsg>,
+    awaiting_snapshot: bool,
+}
+
+#[derive(Debug, Clone)]
+struct PendingSnapshot {
+    resource: ResourceKind,
+    epoch: String,
+    revision: u64,
+    total_chunks: u32,
+    chunks: BTreeMap<u32, Vec<RecordValue>>,
+}
+
+impl SnapshotReassembler {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_assembling(&self) -> bool {
+        self.pending.is_some() || self.awaiting_snapshot
+    }
+
+    /// Mark that a `Reset` was received and a full `Snapshot` / `SnapshotChunk` sequence is expected.
+    /// Subsequent `Patch`es will be buffered even before chunk 0 arrives.
+    pub fn mark_awaiting_snapshot(&mut self) {
+        self.awaiting_snapshot = true;
+        self.pending = None;
+    }
+
+    /// Complete a non-chunked `SnapshotMsg`, clearing `awaiting_snapshot` and releasing matching
+    /// buffered patches in causal revision order.
+    pub fn complete_snapshot(&mut self, snap: &SnapshotMsg) -> Vec<PatchMsg> {
+        self.awaiting_snapshot = false;
+        self.pending = None;
+        let mut ready = std::mem::take(&mut self.buffered_patches);
+        ready.retain(|p| {
+            p.resource == snap.resource && p.epoch == snap.epoch && p.end_revision > snap.revision
+        });
+        ready.sort_by_key(|p| p.base_revision);
+        ready
+    }
+
+    pub fn push_chunk(
+        &mut self,
+        chunk: SnapshotChunkMsg,
+    ) -> Result<Option<(SnapshotMsg, Vec<PatchMsg>)>, WspError> {
+        if chunk.total_chunks == 0 || chunk.chunk_index >= chunk.total_chunks {
+            return Err(WspError::new(
+                ErrorCode::InvalidFrame,
+                format!(
+                    "invalid snapshot chunk {}/{}",
+                    chunk.chunk_index, chunk.total_chunks
+                ),
+            ));
+        }
+
+        let need_new = match &self.pending {
+            Some(p) => {
+                p.resource != chunk.resource
+                    || p.epoch != chunk.epoch
+                    || p.revision != chunk.revision
+                    || p.total_chunks != chunk.total_chunks
+            }
+            None => true,
+        };
+        if need_new {
+            self.pending = Some(PendingSnapshot {
+                resource: chunk.resource.clone(),
+                epoch: chunk.epoch.clone(),
+                revision: chunk.revision,
+                total_chunks: chunk.total_chunks,
+                chunks: BTreeMap::new(),
+            });
+        }
+
+        let p = self.pending.as_mut().unwrap();
+        p.chunks.insert(chunk.chunk_index, chunk.records);
+
+        if p.chunks.len() == p.total_chunks as usize {
+            let done = self.pending.take().unwrap();
+            self.awaiting_snapshot = false;
+            let mut records = Vec::new();
+            for i in 0..done.total_chunks {
+                let part = done.chunks.get(&i).ok_or_else(|| {
+                    WspError::new(ErrorCode::InvalidFrame, "missing snapshot chunk index")
+                })?;
+                records.extend(part.iter().cloned());
+            }
+            let snap = SnapshotMsg {
+                resource: done.resource,
+                epoch: done.epoch,
+                revision: done.revision,
+                records,
+            };
+            let mut ready = std::mem::take(&mut self.buffered_patches);
+            ready.retain(|p| {
+                p.resource == snap.resource
+                    && p.epoch == snap.epoch
+                    && p.end_revision > snap.revision
+            });
+            ready.sort_by_key(|p| p.base_revision);
+            Ok(Some((snap, ready)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn push_patch(&mut self, patch: PatchMsg) -> Option<PatchMsg> {
+        if self.pending.is_some() || self.awaiting_snapshot {
+            self.buffered_patches.push(patch);
+            None
+        } else {
+            Some(patch)
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum OutboundItem {
+    Stream(StreamEvent),
+    SnapshotChunk(SnapshotChunkMsg),
+    RawControl {
+        msg_type: MsgType,
+        stream_op_id: u64,
+        payload: Vec<u8>,
+    },
+    RawInteractive {
+        msg_type: MsgType,
+        stream_op_id: u64,
+        payload: Vec<u8>,
+    },
+    RawBulk {
+        msg_type: MsgType,
+        stream_op_id: u64,
+        payload: Vec<u8>,
+    },
+}
+
+impl OutboundItem {
+    pub fn traffic_class(&self) -> TrafficClass {
+        match self {
+            OutboundItem::Stream(StreamEvent::Reset(_)) | OutboundItem::RawControl { .. } => {
+                TrafficClass::Control
+            }
+            OutboundItem::Stream(StreamEvent::Patch(_)) | OutboundItem::RawInteractive { .. } => {
+                TrafficClass::Interactive
+            }
+            OutboundItem::Stream(StreamEvent::Snapshot(_))
+            | OutboundItem::SnapshotChunk(_)
+            | OutboundItem::RawBulk { .. } => TrafficClass::Bulk,
+        }
+    }
+
+    pub fn estimated_bytes(&self) -> usize {
+        match self {
+            OutboundItem::Stream(ev) => ev.estimated_bytes(),
+            OutboundItem::SnapshotChunk(c) => 96 + c.records.len() * 210,
+            OutboundItem::RawControl { payload, .. }
+            | OutboundItem::RawInteractive { payload, .. }
+            | OutboundItem::RawBulk { payload, .. } => 32 + payload.len(),
+        }
+    }
+}
+
+struct PriorityQueueInner {
+    control: VecDeque<OutboundItem>,
+    interactive: VecDeque<OutboundItem>,
+    bulk: VecDeque<OutboundItem>,
+    snapshot_pending: bool,
+    queued_bytes: usize,
+    max_bytes: usize,
+    max_frame_bytes: usize,
+    revoked: bool,
+    overflowed: bool,
+    closed: bool,
+}
+
+impl PriorityQueueInner {
+    fn has_bulk_snapshots(&self) -> bool {
+        self.bulk.iter().any(|x| {
+            matches!(
+                x,
+                OutboundItem::Stream(StreamEvent::Snapshot(_)) | OutboundItem::SnapshotChunk(_)
+            )
+        })
+    }
+
+    fn on_pop_bulk(&mut self, item: &OutboundItem) {
+        match item {
+            OutboundItem::Stream(StreamEvent::Snapshot(_)) => {
+                self.snapshot_pending = self.has_bulk_snapshots();
+            }
+            OutboundItem::SnapshotChunk(c) => {
+                if c.chunk_index + 1 >= c.total_chunks {
+                    self.snapshot_pending = self.has_bulk_snapshots();
+                } else {
+                    self.snapshot_pending = true;
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 3-lane bounded outbound priority queue (`Control` > `Interactive` > `Bulk`)
+/// with synchronous revocation purge across all lanes and causal snapshot-before-patch ordering.
+pub struct PriorityOutboundQueue {
+    inner: Mutex<PriorityQueueInner>,
+    notify: Notify,
+    urgent_notify: Notify,
+    is_private: bool,
+    principal: Principal,
+    auth: AuthManager,
+    batch_deadline_ms: u64,
+}
+
+impl PriorityOutboundQueue {
+    pub fn new(
+        principal: Principal,
+        is_private: bool,
+        max_bytes: usize,
+        max_frame_bytes: usize,
+        batch_deadline_ms: u64,
+        auth: AuthManager,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(PriorityQueueInner {
+                control: VecDeque::new(),
+                interactive: VecDeque::new(),
+                bulk: VecDeque::new(),
+                snapshot_pending: false,
+                queued_bytes: 0,
+                max_bytes,
+                max_frame_bytes,
+                revoked: false,
+                overflowed: false,
+                closed: false,
+            }),
+            notify: Notify::new(),
+            urgent_notify: Notify::new(),
+            is_private,
+            principal,
+            auth,
+            batch_deadline_ms,
+        })
+    }
+
+    pub fn push(&self, item: OutboundItem) -> bool {
+        let mut inner = self.inner.lock().expect("prio queue lock");
+        if inner.revoked || inner.overflowed || inner.closed {
+            return false;
+        }
+        let est = item.estimated_bytes();
+        if inner.queued_bytes + est > inner.max_bytes {
+            inner.control.clear();
+            inner.interactive.clear();
+            inner.bulk.clear();
+            inner.snapshot_pending = false;
+            inner.queued_bytes = 0;
+            inner.overflowed = true;
+            self.notify.notify_waiters();
+            self.urgent_notify.notify_waiters();
+            return false;
+        }
+
+        if matches!(
+            item,
+            OutboundItem::Stream(StreamEvent::Snapshot(_)) | OutboundItem::SnapshotChunk(_)
+        ) {
+            inner.snapshot_pending = true;
+        }
+
+        let class = item.traffic_class();
+        if class == TrafficClass::Interactive {
+            let max_patch_frame = inner.max_frame_bytes.saturating_sub(4096);
+            if let (
+                Some(OutboundItem::Stream(StreamEvent::Patch(last))),
+                OutboundItem::Stream(StreamEvent::Patch(next)),
+            ) = (inner.interactive.back_mut(), &item)
+            {
+                let coalesced_est = last.ops.len() * 260 + next.ops.len() * 260 + 256;
+                if last.epoch == next.epoch
+                    && last.end_revision == next.base_revision
+                    && coalesced_est <= max_patch_frame
+                {
+                    last.ops.extend(next.ops.clone());
+                    last.end_revision = next.end_revision;
+                    inner.queued_bytes += next.ops.len() * 210;
+                    // Do NOT wake urgent_notify: allow the 20ms batch window to coalesce contiguous patches!
+                    return true;
+                }
+            }
+        }
+
+        let is_urgent = class == TrafficClass::Control
+            || (class == TrafficClass::Interactive
+                && !matches!(item, OutboundItem::Stream(StreamEvent::Patch(_))));
+        inner.queued_bytes += est;
+        match class {
+            TrafficClass::Control => inner.control.push_back(item),
+            TrafficClass::Interactive => inner.interactive.push_back(item),
+            TrafficClass::Bulk => inner.bulk.push_back(item),
+        }
+        self.notify.notify_one();
+        if is_urgent {
+            self.urgent_notify.notify_waiters();
+        }
+        true
+    }
+
+    pub fn invalidate_revoked(&self) {
+        let mut inner = self.inner.lock().expect("prio queue lock");
+        inner.revoked = true;
+        inner.control.clear();
+        inner.interactive.clear();
+        inner.bulk.clear();
+        inner.snapshot_pending = false;
+        inner.queued_bytes = 0;
+        self.notify.notify_waiters();
+        self.urgent_notify.notify_waiters();
+    }
+
+    pub fn close(&self) {
+        let mut inner = self.inner.lock().expect("prio queue lock");
+        inner.closed = true;
+        self.notify.notify_waiters();
+        self.urgent_notify.notify_waiters();
+    }
+
+    pub fn lane_counts(&self) -> (usize, usize, usize) {
+        let inner = self.inner.lock().expect("prio queue lock");
+        (
+            inner.control.len(),
+            inner.interactive.len(),
+            inner.bulk.len(),
+        )
+    }
+
+    pub fn queued_bytes(&self) -> usize {
+        self.inner.lock().expect("prio queue lock").queued_bytes
+    }
+
+    pub fn is_private(&self) -> bool {
+        self.is_private
+    }
+
+    /// Pop next highest-priority item (`Control` > `Interactive` > `Bulk`),
+    /// enforcing send-admission authorization serialized against `AuthManager::revoke()`
+    /// and never emitting a subscription `Patch` ahead of pending `Snapshot`/`SnapshotChunk`s.
+    pub async fn next_admitted(&self) -> Result<Option<OutboundItem>, WspError> {
+        loop {
+            enum Action {
+                Emit(OutboundItem),
+                BatchWait,
+                Closed,
+                Empty,
+            }
+
+            let action = {
+                let mut inner = self.inner.lock().expect("prio queue lock");
+                if inner.revoked {
+                    return Err(WspError::new(
+                        ErrorCode::Revoked,
+                        "subscription revoked; all priority lanes purged",
+                    ));
+                }
+                if inner.overflowed {
+                    return Err(WspError::new(
+                        ErrorCode::QueueOverflow,
+                        "per-client priority queue exceeded max_client_queue_bytes",
+                    ));
+                }
+                if inner.closed && inner.bulk.is_empty() {
+                    inner.snapshot_pending = false;
+                }
+                if let Some(ev) = inner.control.pop_front() {
+                    inner.queued_bytes = inner.queued_bytes.saturating_sub(ev.estimated_bytes());
+                    Action::Emit(ev)
+                } else if !inner.snapshot_pending {
+                    if let Some(front) = inner.interactive.front() {
+                        let is_patch = matches!(front, OutboundItem::Stream(StreamEvent::Patch(_)));
+                        if !is_patch || self.batch_deadline_ms == 0 {
+                            let ev = inner.interactive.pop_front().unwrap();
+                            inner.queued_bytes =
+                                inner.queued_bytes.saturating_sub(ev.estimated_bytes());
+                            Action::Emit(ev)
+                        } else {
+                            Action::BatchWait
+                        }
+                    } else if let Some(ev) = inner.bulk.pop_front() {
+                        inner.on_pop_bulk(&ev);
+                        inner.queued_bytes = inner.queued_bytes.saturating_sub(ev.estimated_bytes());
+                        Action::Emit(ev)
+                    } else if inner.closed {
+                        Action::Closed
+                    } else {
+                        Action::Empty
+                    }
+                } else if let Some(pos) = inner
+                    .interactive
+                    .iter()
+                    .position(|x| !matches!(x, OutboundItem::Stream(StreamEvent::Patch(_))))
+                {
+                    // Non-Patch Interactive RPCs still preempt Bulk even while Snapshot chunks drain!
+                    let ev = inner.interactive.remove(pos).unwrap();
+                    inner.queued_bytes = inner.queued_bytes.saturating_sub(ev.estimated_bytes());
+                    Action::Emit(ev)
+                } else if let Some(ev) = inner.bulk.pop_front() {
+                    inner.on_pop_bulk(&ev);
+                    inner.queued_bytes = inner.queued_bytes.saturating_sub(ev.estimated_bytes());
+                    Action::Emit(ev)
+                } else if inner.closed {
+                    Action::Closed
+                } else {
+                    Action::Empty
+                }
+            };
+
+            match action {
+                Action::Emit(ev) => {
+                    self.auth.with_serialized_auth(&self.principal, |_| Ok(()))?;
+                    return Ok(Some(ev));
+                }
+                Action::BatchWait => {
+                    // Wait up to batch_deadline_ms so contiguous patches coalesce into a single frame,
+                    // waking immediately only on urgent Control/RPC/Revoke/Overflow/Close events.
+                    tokio::select! {
+                        _ = tokio::time::sleep(std::time::Duration::from_millis(self.batch_deadline_ms)) => {}
+                        _ = self.urgent_notify.notified() => {}
+                    }
+                    let ev_opt = {
+                        let mut inner = self.inner.lock().expect("prio queue lock");
+                        if inner.revoked {
+                            return Err(WspError::new(
+                                ErrorCode::Revoked,
+                                "subscription revoked during batch window; priority lanes purged",
+                            ));
+                        }
+                        if inner.overflowed {
+                            return Err(WspError::new(
+                                ErrorCode::QueueOverflow,
+                                "per-client priority queue exceeded max_client_queue_bytes",
+                            ));
+                        }
+                        // Control frame arriving during sleep preempts immediately!
+                        let ev = inner.control.pop_front().or_else(|| {
+                            if !inner.snapshot_pending {
+                                inner.interactive.pop_front()
+                            } else {
+                                inner
+                                    .interactive
+                                    .iter()
+                                    .position(|x| {
+                                        !matches!(x, OutboundItem::Stream(StreamEvent::Patch(_)))
+                                    })
+                                    .and_then(|pos| inner.interactive.remove(pos))
+                            }
+                        });
+                        if let Some(ref e) = ev {
+                            inner.queued_bytes =
+                                inner.queued_bytes.saturating_sub(e.estimated_bytes());
+                        }
+                        ev
+                    };
+                    if let Some(ev) = ev_opt {
+                        self.auth.with_serialized_auth(&self.principal, |_| Ok(()))?;
+                        return Ok(Some(ev));
+                    }
+                }
+                Action::Closed => return Ok(None),
+                Action::Empty => {
+                    self.notify.notified().await;
+                }
+            }
+        }
+    }
+}
+
+pub struct SubscriptionHandleV1 {
+    pub id: u64,
+    pub queue: Arc<PriorityOutboundQueue>,
+    pub principal: Principal,
+    pub resource: ResourceKind,
+    pub opts: OptimizationFlags,
+    engine: WspEngine,
+    invalidator_id: Option<u64>,
+}
+
+impl Drop for SubscriptionHandleV1 {
+    fn drop(&mut self) {
+        self.queue.close();
+        if let Some(inv_id) = self.invalidator_id {
+            self.engine
+                .auth
+                .unregister_invalidator(&self.principal.principal_id, inv_id);
+        }
+        self.engine
+            .unsubscribe(&self.principal, &self.resource, self.id);
+    }
+}
+
+impl WspEngine {
+    pub fn check_scope(scopes: &[String], required: &str) -> Result<(), WspError> {
+        AuthManager::check_scope(scopes, required)
+    }
+
+    pub fn codec_for_session(&self, opts: OptimizationFlags) -> CodecStreamState {
+        CodecStreamState::new(opts, self.limits.clone())
+    }
+
+    /// Additive `wsp/1` subscription with `OptimizationFlags` (chunked snapshots under
+    /// `stream_isolation`, 3-lane `PriorityOutboundQueue`, and synchronous revocation invalidation).
+    pub fn subscribe_with_options(
+        &self,
+        principal: &Principal,
+        req: &SubscribeReq,
+        opts: OptimizationFlags,
+    ) -> Result<SubscriptionHandleV1, WspError> {
+        self.auth.check_authorized(principal)?;
+
+        let is_private = req.resource == ResourceKind::Positions;
+        let hub_arc = match req.resource {
+            ResourceKind::Quotes => self.quotes.clone(),
+            ResourceKind::Positions => self.position_hub(principal),
+        };
+
+        let sub_id = self.next_sub_id.fetch_add(1, Ordering::Relaxed);
+        let queue = PriorityOutboundQueue::new(
+            principal.clone(),
+            is_private,
+            self.limits.max_client_queue_bytes,
+            self.limits.max_frame_bytes,
+            self.limits.batch_deadline_ms,
+            self.auth.clone(),
+        );
+
+        let q_clone = queue.clone();
+        let inv_id = Some(self.auth.register_invalidator(
+            &principal.principal_id,
+            Arc::new(move || {
+                q_clone.invalidate_revoked();
+            }),
+        ));
+
+        {
+            let mut hub = hub_arc.lock().expect("hub lock");
+            self.auth.check_authorized(principal)?;
+            hub.prune_replay(now_ms(), &self.limits);
+
+            let mut pushed_ok = true;
+            match req.since_revision {
+                None => {
+                    let snap = hub.snapshot();
+                    if opts.stream_isolation {
+                        for chunk in chunk_snapshot(&snap, SNAPSHOT_CHUNK_MAX_BYTES) {
+                            if !queue.push(OutboundItem::SnapshotChunk(chunk)) {
+                                pushed_ok = false;
+                                break;
+                            }
+                        }
+                    } else {
+                        pushed_ok = queue.push(OutboundItem::Stream(StreamEvent::Snapshot(snap)));
+                    }
+                }
+                Some(since) => {
+                    let epoch_ok = req
+                        .epoch
+                        .as_deref()
+                        .map(|e| e == hub.epoch)
+                        .unwrap_or(true);
+                    let oldest_base = hub.oldest_retained_base();
+
+                    if !epoch_ok || since > hub.revision || since < oldest_base {
+                        let reason = if !epoch_ok {
+                            "replay_epoch_mismatch"
+                        } else if since > hub.revision {
+                            "cursor_ahead_of_server"
+                        } else {
+                            "replay_window_expired"
+                        };
+                        pushed_ok = queue.push(OutboundItem::Stream(StreamEvent::Reset(ResetMsg {
+                            resource: req.resource.clone(),
+                            reason: reason.to_string(),
+                            current_epoch: hub.epoch.clone(),
+                            current_revision: hub.revision,
+                        })));
+                        if pushed_ok {
+                            let snap = hub.snapshot();
+                            if opts.stream_isolation {
+                                for chunk in chunk_snapshot(&snap, SNAPSHOT_CHUNK_MAX_BYTES) {
+                                    if !queue.push(OutboundItem::SnapshotChunk(chunk)) {
+                                        pushed_ok = false;
+                                        break;
+                                    }
+                                }
+                            } else {
+                                pushed_ok =
+                                    queue.push(OutboundItem::Stream(StreamEvent::Snapshot(snap)));
+                            }
+                        }
+                    } else if since < hub.revision {
+                        let ops: Vec<PatchOp> = hub
+                            .replay
+                            .iter()
+                            .filter(|e| e.revision > since)
+                            .map(|e| e.op.clone())
+                            .collect();
+                        if !ops.is_empty() {
+                            pushed_ok =
+                                queue.push(OutboundItem::Stream(StreamEvent::Patch(PatchMsg {
+                                    resource: req.resource.clone(),
+                                    epoch: hub.epoch.clone(),
+                                    base_revision: since,
+                                    end_revision: hub.revision,
+                                    ops,
+                                })));
+                        }
+                    }
+                }
+            }
+            if pushed_ok {
+                hub.v1_subscribers.insert(sub_id, queue.clone());
+            }
+        }
+
+        Ok(SubscriptionHandleV1 {
+            id: sub_id,
+            queue,
+            principal: principal.clone(),
+            resource: req.resource.clone(),
+            opts,
+            engine: self.clone(),
+            invalidator_id: inv_id,
+        })
+    }
+
+    /// Authenticate a `SessionResumeReq` (via session resume token or fresh capability token)
+    /// and re-establish all requested resource cursors atomically.
+    pub fn session_resume(
+        &self,
+        req: &SessionResumeReq,
+        opts: OptimizationFlags,
+    ) -> Result<(Principal, u64, Option<[u8; 32]>, Vec<SubscriptionHandleV1>), WspError> {
+        let (principal, epoch, mac_key) = if let Some(ref tok) = req.token {
+            let (p, ep) = self.auth.authenticate(tok)?;
+            (p, ep, None)
+        } else {
+            let (p, ep, key) = self.auth.verify_session_resume(
+                &req.session_id,
+                &req.resume_token,
+                req.auth_epoch,
+            )?;
+            (p, ep, Some(key))
+        };
+
+        let mut subs = Vec::with_capacity(req.cursors.len());
+        for c in &req.cursors {
+            let sub_req = SubscribeReq {
+                resource: c.resource.clone(),
+                since_revision: Some(c.since_revision),
+                epoch: Some(c.epoch.clone()),
+            };
+            subs.push(self.subscribe_with_options(&principal, &sub_req, opts)?);
+        }
+
+        Ok((principal, epoch, mac_key, subs))
     }
 }

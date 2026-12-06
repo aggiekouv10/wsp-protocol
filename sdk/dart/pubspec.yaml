@@ -1,0 +1,19 @@
+name: wsp_sdk
+description: >-
+  Native dart:ffi bindings for the WSP v1 (wsp/1) universal C-ABI library
+  (wsp.dll / libwsp.so / libwsp.dylib) supporting Flutter on iOS, Android,
+  Windows, macOS, and Linux, including wire framing, QuoteDelta, deflate,
+  HKDF/HMAC frame MAC, NIST FIPS 204 ML-DSA-65 PQ self-check, and live
+  Post-Quantum QUIC wsp/1 client connections.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  ffi: ^2.1.2
+
+dev_dependencies:
+  lints: ^4.0.0
+  test: ^1.25.0

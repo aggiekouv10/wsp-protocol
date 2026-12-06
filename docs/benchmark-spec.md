@@ -46,3 +46,39 @@ Frozen before running any benchmark:
 - **Repetitions:** `5` per profile × `3` bindings (`quic-wsp`, `wss-json`, `h3-sse`) = **30 runs**.
 - **Order randomization:** Binding order within each repetition `(profile, rep)` is deterministically shuffled from `SEED ^ (profile_id << 8) ^ rep`.
 - **Verification before measurement:** Every profile must log observed RTT, observed loss rate, and observed negotiated ALPN (`wsp-lab/0`, `http/1.1`, `h3`) + TLS cipher/group. Any unverified impairment or protocol negotiation marks that comparison **Inconclusive**.
+
+
+---
+
+# WSP v1 (`wsp/1`) — Paired R1 & Bulk-vs-Interactive Contention Specification
+
+**Version:** 2.0 (Extends frozen Phase 0 specification above; Phase 0 `bench --suite phase0` behavior remains intact)  
+**CLI:** `wsp bench --suite <phase0|r1|contention>` (`--suite phase0` is the default)
+
+## 4. Paired R1 Optimization Matrix (`--suite r1`)
+
+Runs the exact Phase 0 deterministic workload trace (`MASTER_SEED = 0x5753505048302026`, 20 clients, 100 shared quotes at 20/s, 10 private positions/client at 1/client/s, 3 s midpoint outage affecting 10 clients, `20 ms` batching, SQLite WAL `synchronous = NORMAL`) across **9 paired configurations** in deterministically shuffled order per `(profile, repetition)`:
+
+| Config Label | Binding | Wire Version | Opt A (`compact_binary_delta`) | Opt B (`compression_mode`) | Opt C (`stream_isolation`) | Frame MAC + Fast Resume |
+| --- | --- | --- | --- | --- | --- | --- |
+| `quic-wsp-v0` | `quic-wsp` | `0x01` (`wsp-lab/0`) | `false` | `none` | `false` | `false` |
+| `wss-json` | `wss-json` | `0x01` (`http/1.1`) | `false` | `none` | `false` | `false` |
+| `h3-sse` | `h3-sse` | HTTP/3+SSE (`h3`) | `false` | `none` | `false` | `false` |
+| `quic-wsp-binary` | `quic-wsp` | `0x02` (`wsp/1`) | `true` | `none` | `false` | `true` |
+| `quic-wsp-compress` | `quic-wsp` | `0x02` (`wsp/1`) | `false` | `deflate-stream` | `false` | `true` |
+| `quic-wsp-isolate` | `quic-wsp` | `0x02` (`wsp/1`) | `false` | `none` | `true` | `true` |
+| `quic-wsp-v1-all` | `quic-wsp` | `0x02` (`wsp/1`) | `true` | `deflate-stream` | `true` | `true` |
+| `wss-bin-v1-all` | `wss-bin` | `0x02` (`wsp.v1.bin`) | `true` | `deflate-stream` | `true` | `auth_mac=true` |
+| `webtransport-v1-all` | `webtransport` | `0x02` (`h3` WT) | `true` | `deflate-stream` | `true` | `true` |
+
+- **Additional R1 Latency Metrics:** In addition to `init_bytes`, `steady_bytes`, `recovery_bytes`, `total_bytes`, `median_recovery_ms`, `p95_recovery_ms`, and `max_recovery_ms`, every run records steady-state quote patch end-to-end delivery latency (`steady_median_latency_ms`, `steady_p95_latency_ms`, `steady_p99_latency_ms`, `interactive_probe_count`) while excluding the outage/recovery interval.
+- **Invariants & Bounds:** Every run must pass the `15 s` initial/recovery/final convergence deadlines, strict `base_revision` patch continuity, `<= 1 GiB` combined RSS, and explicit TLS/ALPN + Windows TCP shaper verification disclosures.
+
+## 5. Bulk-vs-Interactive Contention Tail-Latency Benchmark (`--suite contention`)
+
+Measures Opt C (`stream_isolation = false` vs `true`) under simultaneous bulk saturation on `p1_30ms_0pct` (`10 Mbit/s`, `30 ms` RTT, `batch_deadline_ms = 0` so transport/queue preemption is measured directly without 20 ms coalescing masking):
+
+- **Bulk Load Generator:** Continuous `60,000`-byte `AiContextOp::Upload` bursts + full 100-record `Quotes` snapshot re-subscriptions every `100 ms`.
+- **Interactive Probes:** Continuous `Invoke` RPC round-trips every `35 ms` + `Quotes` `Patch` updates every `30 ms`.
+- **Paired Configurations (6):** `quic-wsp-no-iso`, `quic-wsp-iso`, `wss-bin-no-iso`, `wss-bin-iso`, `webtransport-no-iso`, `webtransport-iso` (all using Opt A + Opt B + `auth_mac`).
+- **Primary Contention Metric:** `interactive_p95_latency_ms` (`steady_median_latency_ms`, `steady_p95_latency_ms`, `steady_p99_latency_ms` over all interactive probes).

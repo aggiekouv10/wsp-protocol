@@ -1,8 +1,45 @@
+# Rust build artifacts
 /target
+target/
+
+# Runtime SQLite databases
 *.db
 *.db-wal
 *.db-shm
+
+# Node.js & Electron browser dependencies / build outputs
+node_modules/
+helium-browser/node_modules/
+helium-browser/dist/
+helium-browser/release/
+helium-browser/release*/
+helium-browser/ui-min/
+
+# SDK build caches & compiled outputs
+__pycache__/
+*.py[cod]
+.pytest_cache/
+sdk/cpp/build/
+sdk/csharp/bin/
+sdk/csharp/obj/
+sdk/java/target/
+sdk/kotlin/.gradle/
+sdk/kotlin/build/
+sdk/swift/.build/
+sdk/zig/zig-out/
+sdk/zig/.zig-cache/
+sdk/dart/.dart_tool/
+
+# Logs, OS metadata, local profiles & scratch artifacts
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
 graphify-out/
 .graphify/
 raw/
 results/tmp/
+results/wsp_chrome_profile/
+results/wsp_chrome_app_profile/
+results/wsp_chrome_diag/

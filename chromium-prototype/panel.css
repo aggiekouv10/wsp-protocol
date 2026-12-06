@@ -85,6 +85,11 @@ input, select, textarea, button {
   font-family: inherit;
 }
 
+input[type="checkbox"] {
+  width: auto;
+  padding: 0;
+}
+
 textarea {
   width: 100%;
   font-family: var(--mono);
@@ -148,8 +153,28 @@ pre {
 
 .muted { color: var(--muted); font-size: 11px; }
 
+.bar-track {
+  display: inline-block;
+  width: 160px;
+  height: 10px;
+  background: #020617;
+  border: 1px solid #334155;
+  border-radius: 4px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.bar-fill {
+  height: 100%;
+  background: var(--accent);
+}
+
+.bar-fill.opt {
+  background: var(--ok);
+}
+
 .popup-body {
-  width: 390px;
+  width: 410px;
   padding: 0;
 }
 

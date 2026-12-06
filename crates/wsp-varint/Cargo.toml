@@ -1,0 +1,10 @@
+[package]
+name = "wsp-varint"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency no_std canonical ULEB128 and ZigZag varint primitives for wsp/1"
+
+[features]
+default = ["std"]
+alloc = []
+std = ["alloc"]

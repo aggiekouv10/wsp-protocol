@@ -1,0 +1,2458 @@
+{
+  "timestamp_utc_ms": 1796435887792,
+  "config": {
+    "duration_secs": 30,
+    "outage_start_secs": 15,
+    "outage_duration_secs": 3,
+    "num_clients": 20,
+    "disconnected_clients": 10,
+    "shared_changes_per_sec": 20,
+    "private_changes_per_client_per_sec": 1,
+    "repetitions": 3,
+    "seed": 6292461410105434150
+  },
+  "primary_improvement_metric": "wire_bytes",
+  "verifications": [
+    {
+      "profile_id": "p1_30ms_0pct",
+      "transport": "udp (quic-wsp & h3-sse)",
+      "target_rtt_ms": 30,
+      "observed_rtt_median_ms": 61.2267,
+      "observed_rtt_mean_ms": 58.67189999999998,
+      "target_loss_per_dir": 0.0,
+      "observed_roundtrip_loss_rate": 0.0,
+      "bandwidth_cap_bps": 10000000,
+      "verified": true,
+      "note": "UDP FIFO echo verification (60 probes): median RTT=61.2ms, roundtrip loss=0.00% (expected ~0.00%)"
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "transport": "tcp (wss-json)",
+      "target_rtt_ms": 30,
+      "observed_rtt_median_ms": 61.4979,
+      "observed_rtt_mean_ms": 60.11615333333334,
+      "target_loss_per_dir": 0.0,
+      "observed_roundtrip_loss_rate": 0.0,
+      "bandwidth_cap_bps": 10000000,
+      "verified": true,
+      "note": "TCP FIFO echo verification (30 probes): median RTT=61.5ms, loss=0%"
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "transport": "udp (quic-wsp & h3-sse)",
+      "target_rtt_ms": 100,
+      "observed_rtt_median_ms": 123.3328,
+      "observed_rtt_mean_ms": 123.33281355932205,
+      "target_loss_per_dir": 0.01,
+      "observed_roundtrip_loss_rate": 0.016666666666666666,
+      "bandwidth_cap_bps": 10000000,
+      "verified": true,
+      "note": "UDP FIFO echo verification (60 probes): median RTT=123.3ms, roundtrip loss=1.67% (expected ~1.99%)"
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "transport": "tcp (wss-json)",
+      "target_rtt_ms": 100,
+      "observed_rtt_median_ms": 123.4563,
+      "observed_rtt_mean_ms": 123.49575,
+      "target_loss_per_dir": 0.01,
+      "observed_roundtrip_loss_rate": 0.0,
+      "bandwidth_cap_bps": 10000000,
+      "verified": false,
+      "note": "TCP FIFO echo median RTT=123.5ms, BUT kernel TCP 1% packet loss is NOT injectable in userspace on Windows (marked Inconclusive for WSS on p2)"
+    }
+  ],
+  "runs": [
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 0,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 777518,
+        "steady_bytes": 5298101,
+        "recovery_bytes": 652843,
+        "total_bytes": 6728462,
+        "raw_payload_bytes": 6037058,
+        "packets_forwarded": 24693,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=15ms/dir, loss=0.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 292.8569,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 262.59860000000003,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.9975,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 247.6843,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 278.005,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.6651,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 292.3443,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 292.526,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 247.8226,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 248.5718,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 277.8313,
+      "p95_recovery_ms": 292.8569,
+      "max_recovery_ms": 292.8569,
+      "peak_rss_bytes": 51843072,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 32.9318511,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-isolate",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 62.2035,
+      "steady_p95_latency_ms": 63.5284,
+      "steady_p99_latency_ms": 64.2239,
+      "interactive_probe_count": 10680
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 1,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp-lab/0",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 766079,
+        "steady_bytes": 5189590,
+        "recovery_bytes": 675608,
+        "total_bytes": 6631277,
+        "raw_payload_bytes": 5941805,
+        "packets_forwarded": 24624,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=15ms/dir, loss=0.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 310.6526,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 325.67220000000003,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 325.67560000000003,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 310.79069999999996,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 341.27020000000005,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 325.7211,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 310.7256,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 310.93850000000003,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 341.0879,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 341.2093,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 325.6739,
+      "p95_recovery_ms": 341.27020000000005,
+      "max_recovery_ms": 341.27020000000005,
+      "peak_rss_bytes": 47235072,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 32.8639636,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-v0",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 62.20125,
+      "steady_p95_latency_ms": 63.5155,
+      "steady_p99_latency_ms": 64.0279,
+      "interactive_probe_count": 10660
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 2,
+      "binding": "wss-bin",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "wss-bin",
+        "alpn": "http/1.1",
+        "tls_version": "TLSv1_3",
+        "cipher_suite": "TLS13_AES_256_GCM_SHA384",
+        "key_exchange_group": "secp384r1",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "rustls-server-observed"
+      },
+      "wire": {
+        "init_bytes": 92561,
+        "steady_bytes": 1691525,
+        "recovery_bytes": 153905,
+        "total_bytes": 1937991,
+        "raw_payload_bytes": 988671,
+        "packets_forwarded": 11847,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-tcp-fifo-bottleneck (exact TLS stream + estimated IPv4/TCP 40B headers & ACKs)",
+        "impairment_verified": true,
+        "impairment_note": "Pipelined FIFO TCP delay=15ms/dir (+1-RTT SYN/SYN-ACK handshake delay), shared cap=10000000 bps/dir, 0% loss; NOTE: byte total is exact observed TLS/TCP stream + estimated 40B IPv4/TCP hdr/1460B MSS + estimated 1 ACK/2 segs (userspace boundary, not raw NIC pcap)"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 266.3813,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 266.4394,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 266.2443,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 281.4849,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 281.5133,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 266.2474,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 266.29449999999997,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 266.1469,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 266.2149,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 219.6368,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 266.27094999999997,
+      "p95_recovery_ms": 281.5133,
+      "max_recovery_ms": 281.5133,
+      "peak_rss_bytes": 77332480,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 34.6851014,
+      "suite_name": "r1",
+      "config_label": "wss-bin-v1-all",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 62.084599999999995,
+      "steady_p95_latency_ms": 63.4554,
+      "steady_p99_latency_ms": 64.60770000000001,
+      "interactive_probe_count": 10678
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 3,
+      "binding": "web-transport",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "webtransport",
+        "alpn": "h3",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 369406,
+        "steady_bytes": 1964270,
+        "recovery_bytes": 256396,
+        "total_bytes": 2590072,
+        "raw_payload_bytes": 1908580,
+        "packets_forwarded": 24339,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=15ms/dir, loss=0.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 201.9002,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 202.1624,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 186.8715,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 201.9022,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 202.1258,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 201.8802,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 201.90630000000002,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 202.0678,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 201.7764,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 201.7618,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 201.90120000000002,
+      "p95_recovery_ms": 202.1624,
+      "max_recovery_ms": 202.1624,
+      "peak_rss_bytes": 74412032,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 34.1205565,
+      "suite_name": "r1",
+      "config_label": "webtransport-v1-all",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 61.9441,
+      "steady_p95_latency_ms": 63.333200000000005,
+      "steady_p99_latency_ms": 63.79,
+      "interactive_probe_count": 10700
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 4,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 386683,
+        "steady_bytes": 2212062,
+        "recovery_bytes": 245104,
+        "total_bytes": 2843849,
+        "raw_payload_bytes": 2163953,
+        "packets_forwarded": 24282,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=15ms/dir, loss=0.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 141.22570000000002,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 140.49439999999998,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 124.846,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 140.711,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 140.9551,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 140.3945,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 140.3285,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 140.869,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 124.87620000000001,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 124.8605,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 140.44445,
+      "p95_recovery_ms": 141.22570000000002,
+      "max_recovery_ms": 141.22570000000002,
+      "peak_rss_bytes": 87240704,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 32.8327898,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-binary",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 61.9427,
+      "steady_p95_latency_ms": 63.3411,
+      "steady_p99_latency_ms": 63.8616,
+      "interactive_probe_count": 10720
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 5,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 402064,
+        "steady_bytes": 2272402,
+        "recovery_bytes": 275378,
+        "total_bytes": 2949844,
+        "raw_payload_bytes": 2269444,
+        "packets_forwarded": 24300,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=15ms/dir, loss=0.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 154.5181,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 139.193,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 154.4168,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 139.74329999999998,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 154.54070000000002,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 124.0303,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 154.2912,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 154.03900000000002,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 154.2781,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 154.195,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 154.23655,
+      "p95_recovery_ms": 154.54070000000002,
+      "max_recovery_ms": 154.54070000000002,
+      "peak_rss_bytes": 100700160,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 32.9146281,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-compress",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 62.093799999999995,
+      "steady_p95_latency_ms": 63.40030000000001,
+      "steady_p99_latency_ms": 63.8896,
+      "interactive_probe_count": 10727
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 6,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 361418,
+        "steady_bytes": 1998056,
+        "recovery_bytes": 220932,
+        "total_bytes": 2580406,
+        "raw_payload_bytes": 1902386,
+        "packets_forwarded": 24215,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=15ms/dir, loss=0.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 359,
+          "target_pos_rev": 18,
+          "recovery_ms": 138.2054,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 123.3105,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 137.9255,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 123.2621,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 123.1256,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 137.8286,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 137.9056,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 123.1574,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 137.6291,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 123.11149999999999,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 130.4698,
+      "p95_recovery_ms": 138.2054,
+      "max_recovery_ms": 138.2054,
+      "peak_rss_bytes": 113266688,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 32.8047946,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-v1-all",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 61.96375,
+      "steady_p95_latency_ms": 63.27720000000001,
+      "steady_p99_latency_ms": 63.804899999999996,
+      "interactive_probe_count": 10730
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 7,
+      "binding": "wss-json",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "wss-json",
+        "alpn": "http/1.1",
+        "tls_version": "TLSv1_3",
+        "cipher_suite": "TLS13_AES_256_GCM_SHA384",
+        "key_exchange_group": "secp384r1",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "rustls-server-observed"
+      },
+      "wire": {
+        "init_bytes": 497340,
+        "steady_bytes": 5215117,
+        "recovery_bytes": 546845,
+        "total_bytes": 6259302,
+        "raw_payload_bytes": 5290382,
+        "packets_forwarded": 11837,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-tcp-fifo-bottleneck (exact TLS stream + estimated IPv4/TCP 40B headers & ACKs)",
+        "impairment_verified": true,
+        "impairment_note": "Pipelined FIFO TCP delay=15ms/dir (+1-RTT SYN/SYN-ACK handshake delay), shared cap=10000000 bps/dir, 0% loss; NOTE: byte total is exact observed TLS/TCP stream + estimated 40B IPv4/TCP hdr/1460B MSS + estimated 1 ACK/2 segs (userspace boundary, not raw NIC pcap)"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 359,
+          "target_pos_rev": 18,
+          "recovery_ms": 353.3204,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 359,
+          "target_pos_rev": 18,
+          "recovery_ms": 369.197,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 359,
+          "target_pos_rev": 18,
+          "recovery_ms": 322.6901,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 399.9461,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 292.6031,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 383.7034,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.3305,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 383.71529999999996,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 338.1683,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 352.9667,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 353.14355,
+      "p95_recovery_ms": 399.9461,
+      "max_recovery_ms": 399.9461,
+      "peak_rss_bytes": 111800320,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 34.7482762,
+      "suite_name": "r1",
+      "config_label": "wss-json",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 62.170950000000005,
+      "steady_p95_latency_ms": 63.3108,
+      "steady_p99_latency_ms": 64.1515,
+      "interactive_probe_count": 10660
+    },
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "order_index": 8,
+      "binding": "h3-sse",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "h3-sse",
+        "alpn": "h3",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 775509,
+        "steady_bytes": 5241595,
+        "recovery_bytes": 685730,
+        "total_bytes": 6702834,
+        "raw_payload_bytes": 6009834,
+        "packets_forwarded": 24750,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=15ms/dir, loss=0.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 342.90189999999996,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 342.4993,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 342.4172,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 326.4131,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 326.17990000000003,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 326.1297,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 326.2649,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 326.3149,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 342.4122,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 309.7411,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 326.36400000000003,
+      "p95_recovery_ms": 342.90189999999996,
+      "max_recovery_ms": 342.90189999999996,
+      "peak_rss_bytes": 109805568,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 34.0316574,
+      "suite_name": "r1",
+      "config_label": "h3-sse",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 62.1494,
+      "steady_p95_latency_ms": 63.5487,
+      "steady_p99_latency_ms": 64.3304,
+      "interactive_probe_count": 10658
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 0,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 402050,
+        "steady_bytes": 2204813,
+        "recovery_bytes": 337810,
+        "total_bytes": 2944673,
+        "raw_payload_bytes": 2245564,
+        "packets_forwarded": 24052,
+        "packets_dropped": 227,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=50ms/dir, loss=1.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.33160000000004,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.3721,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 293.09619999999995,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.4531,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 263.2516,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 293.2944,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 293.496,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.424,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 494.8417,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.07730000000004,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 277.43854999999996,
+      "p95_recovery_ms": 494.8417,
+      "max_recovery_ms": 494.8417,
+      "peak_rss_bytes": 133279744,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 35.7672581,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-compress",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 93.23575,
+      "steady_p95_latency_ms": 95.43939999999999,
+      "steady_p99_latency_ms": 250.19590000000002,
+      "interactive_probe_count": 10604
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 1,
+      "binding": "web-transport",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "webtransport",
+        "alpn": "h3",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 375271,
+        "steady_bytes": 1857391,
+        "recovery_bytes": 351247,
+        "total_bytes": 2583909,
+        "raw_payload_bytes": 1881601,
+        "packets_forwarded": 24036,
+        "packets_dropped": 259,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=50ms/dir, loss=1.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 359,
+          "target_pos_rev": 18,
+          "recovery_ms": 384.264,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 937.4284,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 398.2768,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 368.17319999999995,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 368.2244,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 383.85409999999996,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 398.18940000000003,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 368.0929,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 383.6853,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 398.128,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 384.05904999999996,
+      "p95_recovery_ms": 937.4284,
+      "max_recovery_ms": 937.4284,
+      "peak_rss_bytes": 147869696,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 38.184211,
+      "suite_name": "r1",
+      "config_label": "webtransport-v1-all",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 93.36619999999999,
+      "steady_p95_latency_ms": 95.64649999999999,
+      "steady_p99_latency_ms": 261.8597,
+      "interactive_probe_count": 10404
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 2,
+      "binding": "wss-bin",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "wss-bin",
+        "alpn": "http/1.1",
+        "tls_version": "TLSv1_3",
+        "cipher_suite": "TLS13_AES_256_GCM_SHA384",
+        "key_exchange_group": "secp384r1",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "rustls-server-observed"
+      },
+      "wire": {
+        "init_bytes": 92495,
+        "steady_bytes": 1671834,
+        "recovery_bytes": 163417,
+        "total_bytes": 1927746,
+        "raw_payload_bytes": 985546,
+        "packets_forwarded": 11758,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-tcp-fifo-bottleneck (exact TLS stream + estimated IPv4/TCP 40B headers & ACKs)",
+        "impairment_verified": false,
+        "impairment_note": "INCONCLUSIVE IMPAIRMENT FOR WSS: pipelined TCP shaper applied 50ms/dir delay and 10000000 bps cap, but CANNOT inject real kernel TCP 1.0% packet loss/retransmissions on Windows without kernel netem/WinDivert"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 613.7860000000001,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 599.3077,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 598.9706,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 598.8496,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 598.8069,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 599.1451,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 598.9147,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 598.6624,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 598.8165,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 598.6043,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 598.88215,
+      "p95_recovery_ms": 613.7860000000001,
+      "max_recovery_ms": 613.7860000000001,
+      "peak_rss_bytes": 167432192,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 39.9029279,
+      "suite_name": "r1",
+      "config_label": "wss-bin-v1-all",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 93.1603,
+      "steady_p95_latency_ms": 94.75359999999999,
+      "steady_p99_latency_ms": 95.35050000000001,
+      "interactive_probe_count": 10530
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 3,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 392859,
+        "steady_bytes": 2147341,
+        "recovery_bytes": 318116,
+        "total_bytes": 2858316,
+        "raw_payload_bytes": 2156583,
+        "packets_forwarded": 24064,
+        "packets_dropped": 223,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=50ms/dir, loss=1.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 262.7644,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 247.0388,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 493.9145,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.81260000000003,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 262.188,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.7679,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 262.0795,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 262.217,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.8068,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 277.7554,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 270.2599,
+      "p95_recovery_ms": 493.9145,
+      "max_recovery_ms": 493.9145,
+      "peak_rss_bytes": 161542144,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 36.6006571,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-binary",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 93.144,
+      "steady_p95_latency_ms": 95.30959999999999,
+      "steady_p99_latency_ms": 245.73590000000002,
+      "interactive_probe_count": 10601
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 4,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp-lab/0",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 775332,
+        "steady_bytes": 5185156,
+        "recovery_bytes": 712919,
+        "total_bytes": 6673407,
+        "raw_payload_bytes": 5921819,
+        "packets_forwarded": 24290,
+        "packets_dropped": 264,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=50ms/dir, loss=1.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 527.1545,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 511.2253,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 558.761,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 527.1131,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 589.0147,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 573.409,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 495.6883,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 573.3783,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 573.3586,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 511.22540000000004,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 542.95775,
+      "p95_recovery_ms": 589.0147,
+      "max_recovery_ms": 589.0147,
+      "peak_rss_bytes": 156721152,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 35.753537,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-v0",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 93.3178,
+      "steady_p95_latency_ms": 95.5983,
+      "steady_p99_latency_ms": 261.36039999999997,
+      "interactive_probe_count": 10563
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 5,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 360495,
+        "steady_bytes": 1987127,
+        "recovery_bytes": 227579,
+        "total_bytes": 2575201,
+        "raw_payload_bytes": 1879180,
+        "packets_forwarded": 24009,
+        "packets_dropped": 241,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=50ms/dir, loss=1.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 248.571,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 264.14009999999996,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 264.1252,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 264.0818,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 263.8854,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 248.4857,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 263.5523,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 248.3863,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 264.052,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 264.013,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 263.9492,
+      "p95_recovery_ms": 264.14009999999996,
+      "max_recovery_ms": 264.14009999999996,
+      "peak_rss_bytes": 177385472,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 35.4499569,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-v1-all",
+      "optimization_flags": {
+        "compact_binary_delta": true,
+        "compression_mode": "deflate-stream",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 93.28800000000001,
+      "steady_p95_latency_ms": 95.1335,
+      "steady_p99_latency_ms": 246.47050000000002,
+      "interactive_probe_count": 10674
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 6,
+      "binding": "quic-wsp",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "quic-wsp",
+        "alpn": "wsp/1",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 792026,
+        "steady_bytes": 5283433,
+        "recovery_bytes": 706694,
+        "total_bytes": 6782153,
+        "raw_payload_bytes": 6024612,
+        "packets_forwarded": 24408,
+        "packets_dropped": 242,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=50ms/dir, loss=1.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 514.8855,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 404.1952,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 544.4926,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 450.5156,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 404.1303,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 450.5353,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 404.0821,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 434.1592,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 450.2161,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 450.2448,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 450.23045,
+      "p95_recovery_ms": 544.4926,
+      "max_recovery_ms": 544.4926,
+      "peak_rss_bytes": 189698048,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 36.7917023,
+      "suite_name": "r1",
+      "config_label": "quic-wsp-isolate",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": true
+      },
+      "steady_median_latency_ms": 93.1984,
+      "steady_p95_latency_ms": 95.57509999999999,
+      "steady_p99_latency_ms": 261.3749,
+      "interactive_probe_count": 10577
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 7,
+      "binding": "h3-sse",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "h3-sse",
+        "alpn": "h3",
+        "tls_version": "TLSv1_3 (QUIC v1 RFC 9001)",
+        "cipher_suite": "rustls-ring-tls13 (per-conn cipher not exposed by quinn 0.11 HandshakeData)",
+        "key_exchange_group": "rustls-ring-classical (X25519/SECP256R1; no ML-KEM in ring)",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "quinn-handshake-data-observed"
+      },
+      "wire": {
+        "init_bytes": 784604,
+        "steady_bytes": 5214333,
+        "recovery_bytes": 748084,
+        "total_bytes": 6747021,
+        "raw_payload_bytes": 5993446,
+        "packets_forwarded": 24447,
+        "packets_dropped": 257,
+        "capture_boundary": "userspace-udp-fifo-bottleneck (IPv4 20B + UDP 8B + raw QUIC datagrams, both dirs counted once)",
+        "impairment_verified": true,
+        "impairment_note": "FIFO-ordered UDP datagram delay=50ms/dir, loss=1.00%/dir, shared cap=10000000 bps/dir"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 569.8213,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 569.7734,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 539.3302,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 539.4476999999999,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 647.5989,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 569.6938,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 662.6428,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 586.0603,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 523.9637,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 539.0993,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 569.7336,
+      "p95_recovery_ms": 662.6428,
+      "max_recovery_ms": 662.6428,
+      "peak_rss_bytes": 184553472,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 38.2848777,
+      "suite_name": "r1",
+      "config_label": "h3-sse",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 93.27435,
+      "steady_p95_latency_ms": 95.1192,
+      "steady_p99_latency_ms": 219.05939999999998,
+      "interactive_probe_count": 10520
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "order_index": 8,
+      "binding": "wss-json",
+      "passed": true,
+      "failure_reason": null,
+      "tls": {
+        "binding": "wss-json",
+        "alpn": "http/1.1",
+        "tls_version": "TLSv1_3",
+        "cipher_suite": "TLS13_AES_256_GCM_SHA384",
+        "key_exchange_group": "secp384r1",
+        "early_data_enabled": false,
+        "hybrid_pq_observed": false,
+        "evidence_source": "rustls-server-observed"
+      },
+      "wire": {
+        "init_bytes": 497544,
+        "steady_bytes": 5156181,
+        "recovery_bytes": 601037,
+        "total_bytes": 6254762,
+        "raw_payload_bytes": 5292002,
+        "packets_forwarded": 11755,
+        "packets_dropped": 0,
+        "capture_boundary": "userspace-tcp-fifo-bottleneck (exact TLS stream + estimated IPv4/TCP 40B headers & ACKs)",
+        "impairment_verified": false,
+        "impairment_note": "INCONCLUSIVE IMPAIRMENT FOR WSS: pipelined TCP shaper applied 50ms/dir delay and 10000000 bps cap, but CANNOT inject real kernel TCP 1.0% packet loss/retransmissions on Windows without kernel netem/WinDivert"
+      },
+      "recovery_samples": [
+        {
+          "client_idx": 0,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 619.1261000000001,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 1,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 694.5414,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 2,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 663.62,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 3,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 648.5772,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 4,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 710.7706000000001,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 10,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 742.3574,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 11,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 710.7194,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 12,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 725.6214,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 13,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 679.3799,
+          "converged": true,
+          "reset_occurred": false
+        },
+        {
+          "client_idx": 14,
+          "target_quote_rev": 360,
+          "target_pos_rev": 18,
+          "recovery_ms": 634.3886,
+          "converged": true,
+          "reset_occurred": false
+        }
+      ],
+      "median_recovery_ms": 686.96065,
+      "p95_recovery_ms": 742.3574,
+      "max_recovery_ms": 742.3574,
+      "peak_rss_bytes": 190193664,
+      "rss_cap_ok": true,
+      "final_quote_rev": 600,
+      "all_clients_final_converged": true,
+      "elapsed_wall_secs": 39.8651883,
+      "suite_name": "r1",
+      "config_label": "wss-json",
+      "optimization_flags": {
+        "compact_binary_delta": false,
+        "compression_mode": "none",
+        "stream_isolation": false
+      },
+      "steady_median_latency_ms": 93.067,
+      "steady_p95_latency_ms": 94.861,
+      "steady_p99_latency_ms": 95.7171,
+      "interactive_probe_count": 10539
+    }
+  ],
+  "comparisons": [
+    {
+      "profile_id": "p1_30ms_0pct",
+      "repetition": 3,
+      "wsp_bytes": 6631277,
+      "wss_bytes": 6259302,
+      "h3_bytes": 6702834,
+      "best_baseline_bytes": 6259302,
+      "best_baseline_bytes_binding": "wss-json",
+      "bytes_improvement_ratio": -0.05942755278463956,
+      "wsp_median_recovery_ms": 325.6739,
+      "best_baseline_recovery_ms": 326.36400000000003,
+      "recovery_ratio_vs_best": 0.9978854898211812,
+      "all_impairments_verified": true,
+      "qualifies_native_gate": false
+    },
+    {
+      "profile_id": "p2_100ms_1pct",
+      "repetition": 3,
+      "wsp_bytes": 6673407,
+      "wss_bytes": 6254762,
+      "h3_bytes": 6747021,
+      "best_baseline_bytes": 6254762,
+      "best_baseline_bytes_binding": "wss-json",
+      "bytes_improvement_ratio": -0.06693220301587814,
+      "wsp_median_recovery_ms": 542.95775,
+      "best_baseline_recovery_ms": 569.7336,
+      "recovery_ratio_vs_best": 0.9530028595820924,
+      "all_impairments_verified": false,
+      "qualifies_native_gate": false
+    }
+  ],
+  "decision_summary": "WSP/1 R1 SUITE PASSED (18 runs, avg quic-wsp-v0=6652342B vs quic-wsp-v1-all=2577804B, +61.2% wire reduction)"
+}

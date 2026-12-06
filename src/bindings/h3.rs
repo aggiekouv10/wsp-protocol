@@ -1,14 +1,16 @@
-use crate::bindings::{encode_stream_event, ClientStreamItem};
+use crate::bindings::webtransport::{
+    handle_h3_wt_connection, QuinnH3BidiStream, QuinnH3Connection, QuinnH3OpenStreams,
+};
+use crate::bindings::ClientStreamItem;
 use crate::contract::{
-    parse_bounded_json, validate_extensions, ActionRecord, AiCancelReq, AiContextOpReq,
-    AiContextRevision, AiEvent, AiInvokeReq, AuthOkResp, ErrorCode, ErrorMsg, ExtensionTlv,
-    InvokeReq, Limits, PatchMsg, ResetMsg, ResourceKind, SnapshotMsg, SubscribeReq,
-    TlsDiagnostics, WspError, ALPN_H3,
+    parse_bounded_json, ActionRecord, AiCancelReq, AiContextOpReq, AiContextRevision, AiEvent,
+    AiInvokeReq, AuthOkResp, ErrorCode, ErrorMsg, ExtensionTlv, InvokeReq, Limits, PatchMsg,
+    ResetMsg, ResourceKind, SnapshotMsg, SubscribeReq, TrafficClass, WspError, ALPN_H3,
 };
 use crate::engine::WspEngine;
 use crate::tls::{diagnostics_from_quinn, LabTlsMaterial};
 use bytes::{Buf, Bytes};
-use http::{Method, Request, Response, StatusCode};
+use http::{Method, Request, StatusCode};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -69,7 +71,7 @@ pub async fn start_h3_server(
                     let eng = engine.clone();
                     tokio::spawn(async move {
                         if let Ok(conn) = inc.await {
-                            handle_h3_connection(conn, eng).await;
+                            handle_h3_wt_connection(conn, eng, "h3-sse").await;
                         }
                     });
                 }
@@ -84,367 +86,6 @@ pub async fn start_h3_server(
     })
 }
 
-async fn handle_h3_connection(conn: quinn::Connection, engine: WspEngine) {
-    let tls_diag = diagnostics_from_quinn("h3-sse", &conn);
-    if tls_diag.alpn != "h3" {
-        conn.close(1u32.into(), b"expected h3 alpn");
-        return;
-    }
-
-    let Ok(mut h3_conn) = h3::server::Connection::new(h3_quinn::Connection::new(conn)).await else {
-        return;
-    };
-
-    loop {
-        match h3_conn.accept().await {
-            Ok(Some(resolver)) => {
-                let eng = engine.clone();
-                let diag = tls_diag.clone();
-                tokio::spawn(async move {
-                    if let Ok((req, stream)) = resolver.resolve_request().await {
-                        handle_h3_request(req, stream, eng, diag).await;
-                    }
-                });
-            }
-            Ok(None) => break,
-            Err(_) => break,
-        }
-    }
-}
-
-fn extract_bearer(req: &Request<()>) -> Option<String> {
-    req.headers()
-        .get(http::header::AUTHORIZATION)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "))
-        .map(|s| s.to_string())
-}
-
-fn check_h3_extensions(req: &Request<()>, limits: &Limits) -> Result<(), WspError> {
-    if let Some(val) = req.headers().get("x-wsp-extensions") {
-        let raw = val
-            .to_str()
-            .map_err(|_| WspError::new(ErrorCode::InvalidFrame, "bad x-wsp-extensions header"))?;
-        if raw.len() > limits.max_frame_bytes {
-            return Err(WspError::new(
-                ErrorCode::ExtensionLimitExceeded,
-                "x-wsp-extensions header exceeds frame limit",
-            ));
-        }
-        let exts: Vec<ExtensionTlv> = parse_bounded_json(raw.as_bytes(), limits)?;
-        validate_extensions(&exts, limits)?;
-    }
-    Ok(())
-}
-
-async fn read_h3_body(
-    stream: &mut h3::server::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
-    limits: &Limits,
-) -> Result<Vec<u8>, WspError> {
-    let mut body = Vec::new();
-    while let Some(mut chunk) = stream
-        .recv_data()
-        .await
-        .map_err(|e| WspError::new(ErrorCode::InvalidFrame, format!("h3 recv body: {e}")))?
-    {
-        let remaining = chunk.remaining();
-        if body.len() + remaining > limits.max_frame_bytes {
-            return Err(WspError::new(
-                ErrorCode::FrameTooLarge,
-                format!("h3 body exceeds {}", limits.max_frame_bytes),
-            ));
-        }
-        while chunk.has_remaining() {
-            let slice = chunk.chunk();
-            body.extend_from_slice(slice);
-            let n = slice.len();
-            chunk.advance(n);
-        }
-    }
-    Ok(body)
-}
-
-async fn send_h3_json(
-    stream: &mut h3::server::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
-    status: StatusCode,
-    payload: Vec<u8>,
-) {
-    let resp = Response::builder()
-        .status(status)
-        .header(http::header::CONTENT_TYPE, "application/json")
-        .body(())
-        .unwrap();
-    if stream.send_response(resp).await.is_ok() {
-        let _ = stream.send_data(Bytes::from(payload)).await;
-        let _ = stream.finish().await;
-    }
-}
-
-async fn send_h3_error(
-    stream: &mut h3::server::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
-    err: &WspError,
-) {
-    let status = match err.code {
-        ErrorCode::Unauthorized | ErrorCode::Revoked => StatusCode::UNAUTHORIZED,
-        ErrorCode::NotFound => StatusCode::NOT_FOUND,
-        ErrorCode::OperationConflict => StatusCode::CONFLICT,
-        ErrorCode::LedgerFull | ErrorCode::QueueOverflow | ErrorCode::StreamLimitExceeded => {
-            StatusCode::TOO_MANY_REQUESTS
-        }
-        ErrorCode::FrameTooLarge | ErrorCode::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-        ErrorCode::UnsupportedRequiredFeature | ErrorCode::TokenizerMismatch => {
-            StatusCode::NOT_IMPLEMENTED
-        }
-        _ => StatusCode::BAD_REQUEST,
-    };
-    let payload = serde_json::to_vec(&ErrorMsg {
-        code: err.code,
-        message: err.message.clone(),
-    })
-    .unwrap();
-    send_h3_json(stream, status, payload).await;
-}
-
-fn parse_query_params(query: Option<&str>) -> std::collections::HashMap<String, String> {
-    let mut map = std::collections::HashMap::new();
-    if let Some(q) = query {
-        for pair in q.split('&') {
-            if let Some((k, v)) = pair.split_once('=') {
-                map.insert(k.to_string(), v.to_string());
-            }
-        }
-    }
-    map
-}
-
-async fn handle_h3_request(
-    req: Request<()>,
-    mut stream: h3::server::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
-    engine: WspEngine,
-    tls_diag: TlsDiagnostics,
-) {
-    if let Err(e) = check_h3_extensions(&req, &engine.limits) {
-        send_h3_error(&mut stream, &e).await;
-        return;
-    }
-
-    let Some(token) = extract_bearer(&req) else {
-        send_h3_error(
-            &mut stream,
-            &WspError::new(ErrorCode::Unauthorized, "missing Bearer token"),
-        )
-        .await;
-        return;
-    };
-
-    let (principal, auth_epoch) = match engine.auth.authenticate(&token) {
-        Ok(ok) => ok,
-        Err(e) => {
-            send_h3_error(&mut stream, &e).await;
-            return;
-        }
-    };
-
-    let path = req.uri().path();
-    let method = req.method().clone();
-
-    match (method, path) {
-        (Method::GET, "/v1/auth") => {
-            let resp = AuthOkResp {
-                principal_id: principal.principal_id,
-                tenant_id: principal.tenant_id,
-                auth_epoch,
-                tls: tls_diag,
-            };
-            send_h3_json(&mut stream, StatusCode::OK, serde_json::to_vec(&resp).unwrap()).await;
-        }
-        (Method::GET, "/v1/stream") => {
-            let _slot = match engine.acquire_stream_slot(&principal.principal_id) {
-                Ok(g) => g,
-                Err(e) => {
-                    send_h3_error(&mut stream, &e).await;
-                    return;
-                }
-            };
-            let params = parse_query_params(req.uri().query());
-            let resource = match params.get("resource").map(|s| s.as_str()) {
-                Some("positions") => ResourceKind::Positions,
-                _ => ResourceKind::Quotes,
-            };
-            let since_revision = params
-                .get("since_revision")
-                .and_then(|s| s.parse::<u64>().ok());
-            let epoch = params.get("epoch").cloned();
-            let sub_req = SubscribeReq {
-                resource,
-                since_revision,
-                epoch,
-            };
-            let sub = match engine.subscribe_or_resume(&principal, &sub_req) {
-                Ok(s) => s,
-                Err(e) => {
-                    send_h3_error(&mut stream, &e).await;
-                    return;
-                }
-            };
-
-            let resp = Response::builder()
-                .status(StatusCode::OK)
-                .header(http::header::CONTENT_TYPE, "text/event-stream")
-                .header(http::header::CACHE_CONTROL, "no-cache")
-                .header("x-accel-buffering", "no")
-                .body(())
-                .unwrap();
-            if stream.send_response(resp).await.is_err() {
-                return;
-            }
-
-            loop {
-                match sub.queue.next_admitted().await {
-                    Ok(Some(ev)) => {
-                        let (_, event_name, raw_json) = encode_stream_event(&ev);
-                        let mut sse = Vec::with_capacity(raw_json.len() + 32);
-                        sse.extend_from_slice(b"event: ");
-                        sse.extend_from_slice(event_name.as_bytes());
-                        sse.extend_from_slice(b"\ndata: ");
-                        sse.extend_from_slice(&raw_json);
-                        sse.extend_from_slice(b"\n\n");
-                        if stream.send_data(Bytes::from(sse)).await.is_err() {
-                            break;
-                        }
-                    }
-                    Ok(None) => break,
-                    Err(e) => {
-                        let err_json = serde_json::to_vec(&ErrorMsg {
-                            code: e.code,
-                            message: e.message,
-                        })
-                        .unwrap();
-                        let mut sse = Vec::with_capacity(err_json.len() + 32);
-                        sse.extend_from_slice(b"event: error\ndata: ");
-                        sse.extend_from_slice(&err_json);
-                        sse.extend_from_slice(b"\n\n");
-                        let _ = stream.send_data(Bytes::from(sse)).await;
-                        let _ = stream.finish().await;
-                        break;
-                    }
-                }
-            }
-        }
-        (Method::POST, "/v1/actions") => {
-            let body = match read_h3_body(&mut stream, &engine.limits).await {
-                Ok(b) => b,
-                Err(e) => {
-                    send_h3_error(&mut stream, &e).await;
-                    return;
-                }
-            };
-            let res = parse_bounded_json::<InvokeReq>(&body, &engine.limits)
-                .and_then(|r| engine.invoke_action(&principal, &r));
-            match res {
-                Ok(rec) => {
-                    send_h3_json(&mut stream, StatusCode::OK, serde_json::to_vec(&rec).unwrap())
-                        .await;
-                }
-                Err(e) => send_h3_error(&mut stream, &e).await,
-            }
-        }
-        (Method::GET, p) if p.starts_with("/v1/actions/") => {
-            let op_id = &p["/v1/actions/".len()..];
-            match engine.query_action_status(&principal, op_id) {
-                Ok(rec) => {
-                    send_h3_json(&mut stream, StatusCode::OK, serde_json::to_vec(&rec).unwrap())
-                        .await;
-                }
-                Err(e) => send_h3_error(&mut stream, &e).await,
-            }
-        }
-        (Method::POST, "/v1/ai/context") => {
-            let body = match read_h3_body(&mut stream, &engine.limits).await {
-                Ok(b) => b,
-                Err(e) => {
-                    send_h3_error(&mut stream, &e).await;
-                    return;
-                }
-            };
-            let res = parse_bounded_json::<AiContextOpReq>(&body, &engine.limits)
-                .and_then(|r| engine.ai_context_op(&principal, &r));
-            match res {
-                Ok(rev) => {
-                    send_h3_json(&mut stream, StatusCode::OK, serde_json::to_vec(&rev).unwrap())
-                        .await;
-                }
-                Err(e) => send_h3_error(&mut stream, &e).await,
-            }
-        }
-        (Method::POST, "/v1/ai/invocations") => {
-            let body = match read_h3_body(&mut stream, &engine.limits).await {
-                Ok(b) => b,
-                Err(e) => {
-                    send_h3_error(&mut stream, &e).await;
-                    return;
-                }
-            };
-            let res = parse_bounded_json::<AiInvokeReq>(&body, &engine.limits)
-                .and_then(|r| engine.ai_invoke(&principal, &r));
-            match res {
-                Ok(events) => {
-                    let resp = Response::builder()
-                        .status(StatusCode::OK)
-                        .header(http::header::CONTENT_TYPE, "text/event-stream")
-                        .header(http::header::CACHE_CONTROL, "no-cache")
-                        .header("x-accel-buffering", "no")
-                        .body(())
-                        .unwrap();
-                    if stream.send_response(resp).await.is_ok() {
-                        for ev in events {
-                            let j = serde_json::to_vec(&ev).unwrap();
-                            let mut sse = Vec::with_capacity(j.len() + 32);
-                            sse.extend_from_slice(b"event: ai\ndata: ");
-                            sse.extend_from_slice(&j);
-                            sse.extend_from_slice(b"\n\n");
-                            if stream.send_data(Bytes::from(sse)).await.is_err() {
-                                break;
-                            }
-                        }
-                        let _ = stream.finish().await;
-                    }
-                }
-                Err(e) => send_h3_error(&mut stream, &e).await,
-            }
-        }
-        (Method::POST, "/v1/ai/cancel") => {
-            let body = match read_h3_body(&mut stream, &engine.limits).await {
-                Ok(b) => b,
-                Err(e) => {
-                    send_h3_error(&mut stream, &e).await;
-                    return;
-                }
-            };
-            let res = parse_bounded_json::<AiCancelReq>(&body, &engine.limits)
-                .and_then(|r| engine.ai_cancel(&principal, &r.invocation_id));
-            match res {
-                Ok(events) => {
-                    send_h3_json(
-                        &mut stream,
-                        StatusCode::OK,
-                        serde_json::to_vec(&events).unwrap(),
-                    )
-                    .await;
-                }
-                Err(e) => send_h3_error(&mut stream, &e).await,
-            }
-        }
-        _ => {
-            send_h3_error(
-                &mut stream,
-                &WspError::new(ErrorCode::NotFound, format!("unknown route {path}")),
-            )
-            .await;
-        }
-    }
-}
-
 // ============================================================================
 // Matched Native Verified HTTP/3 + SSE Client
 // ============================================================================
@@ -455,12 +96,12 @@ pub struct H3SseClient {
     pub auth_ok: AuthOkResp,
     pub limits: Limits,
     token: String,
-    send_request: h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+    send_request: h3::client::SendRequest<QuinnH3OpenStreams, Bytes>,
     driver_task: tokio::task::JoinHandle<()>,
 }
 
 pub struct H3SseStream {
-    stream: h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
+    stream: h3::client::RequestStream<QuinnH3BidiStream, Bytes>,
     buf: Vec<u8>,
     limits: Limits,
 }
@@ -587,7 +228,7 @@ impl H3SseClient {
         }
 
         let (mut driver, mut send_request) =
-            h3::client::new(h3_quinn::Connection::new(conn.clone()))
+            h3::client::new(QuinnH3Connection::new(conn.clone()))
                 .await
                 .map_err(|e| WspError::new(ErrorCode::InternalError, format!("h3 init: {e}")))?;
 
@@ -647,8 +288,8 @@ impl H3SseClient {
         let tok2 = self.token.clone();
         let lim1 = self.limits.clone();
         let lim2 = self.limits.clone();
-        let f1 = open_h3_sse_stream(&mut sr1, &tok1, &lim1, req1, Vec::new());
-        let f2 = open_h3_sse_stream(&mut sr2, &tok2, &lim2, req2, Vec::new());
+        let f1 = open_h3_sse_stream(&mut sr1, &tok1, &lim1, req1, Vec::new(), false);
+        let f2 = open_h3_sse_stream(&mut sr2, &tok2, &lim2, req2, Vec::new(), false);
         let (r1, r2) = tokio::join!(f1, f2);
         Ok((r1?, r2?))
     }
@@ -664,6 +305,24 @@ impl H3SseClient {
             &self.limits,
             req,
             extensions,
+            false,
+        )
+        .await
+    }
+
+    pub async fn subscribe_with_isolation(
+        &mut self,
+        req: &SubscribeReq,
+        extensions: Vec<ExtensionTlv>,
+        stream_isolation: bool,
+    ) -> Result<H3SseStream, WspError> {
+        open_h3_sse_stream(
+            &mut self.send_request,
+            &self.token,
+            &self.limits,
+            req,
+            extensions,
+            stream_isolation,
         )
         .await
     }
@@ -869,11 +528,12 @@ impl H3SseClient {
 }
 
 async fn open_h3_sse_stream(
-    send_request: &mut h3::client::SendRequest<h3_quinn::OpenStreams, Bytes>,
+    send_request: &mut h3::client::SendRequest<QuinnH3OpenStreams, Bytes>,
     token: &str,
     limits: &Limits,
     req: &SubscribeReq,
     extensions: Vec<ExtensionTlv>,
+    stream_isolation: bool,
 ) -> Result<H3SseStream, WspError> {
     let res_name = match req.resource {
         ResourceKind::Quotes => "quotes",
@@ -885,6 +545,9 @@ async fn open_h3_sse_stream(
     }
     if let Some(ref ep) = req.epoch {
         uri.push_str(&format!("&epoch={ep}"));
+    }
+    if stream_isolation {
+        uri.push_str("&stream_isolation=1");
     }
     let mut builder = Request::builder()
         .method(Method::GET)
@@ -900,6 +563,9 @@ async fn open_h3_sse_stream(
         .send_request(builder.body(()).unwrap())
         .await
         .map_err(|e| WspError::new(ErrorCode::InternalError, format!("h3 sub req: {e}")))?;
+    if stream_isolation {
+        let _ = TrafficClass::Interactive.priority();
+    }
     req_stream
         .finish()
         .await
@@ -924,7 +590,7 @@ async fn open_h3_sse_stream(
 }
 
 async fn read_client_body(
-    stream: &mut h3::client::RequestStream<h3_quinn::BidiStream<Bytes>, Bytes>,
+    stream: &mut h3::client::RequestStream<QuinnH3BidiStream, Bytes>,
     limits: &Limits,
 ) -> Result<Vec<u8>, WspError> {
     let mut out = Vec::new();

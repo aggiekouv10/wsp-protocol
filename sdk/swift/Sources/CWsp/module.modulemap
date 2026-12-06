@@ -1,0 +1,5 @@
+module CWsp [system] {
+    header "cwsp.h"
+    link "wsp"
+    export *
+}

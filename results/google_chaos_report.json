@@ -1,0 +1,55 @@
+{
+  "chaos_1_hard_cut_failover": {
+    "dropped_connections": 0,
+    "failover_ms": 0.192,
+    "pq_encrypted_all_paths": true,
+    "requests_exact": 50,
+    "requests_total": 50,
+    "zero_drop_failovers": 1
+  },
+  "chaos_2_pod_crash_ticket_failover": {
+    "dropped_connections": 0,
+    "pod_a_requests": 10,
+    "pod_b_resumed_requests": 10,
+    "pod_failover_ms": 1.2914999999999999,
+    "ticket_bytes": 96,
+    "ticket_resumptions": 1
+  },
+  "chaos_3_network_torture": {
+    "blackout_500ms_passed": true,
+    "dup_storm_passed": true,
+    "nat_rebind_passed": true,
+    "reorder_passed": true,
+    "scenarios_passed": 7,
+    "scenarios_total": 7
+  },
+  "chaos_4_universal_http_conformance": {
+    "avg_wire_savings_vs_http1_pct": 91.20488052872395,
+    "smuggling_attacks_rejected": 5,
+    "use_cases_passed": 8,
+    "use_cases_total": 8
+  },
+  "chaos_5_multiflow_fairness": {
+    "flows": 8,
+    "jain_fairness_index": 0.9996498557816823,
+    "utilization_pct": 96.62057142857144
+  },
+  "chaos_6_adversarial_250k": {
+    "forgeries_accepted": 0,
+    "inputs_tested": 250000,
+    "ooms": 0,
+    "panics": 0
+  },
+  "safe_rust_forbid_unsafe": true,
+  "suite": "wsp_tp_google_scale_chaos_immortal_http",
+  "total_wall_ms": 5263.1297,
+  "verified_checks_100b": {
+    "adversarial_inputs": 250000,
+    "checks_per_sec": 56387249746.96285,
+    "checksum_hex": "0xd04eaae958d619f2",
+    "elapsed_ms": 1773.455,
+    "kernel_checks": 100000000000,
+    "total_checks": 100000250000,
+    "worker_threads": 32
+  }
+}

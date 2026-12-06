@@ -1,0 +1,1196 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="antigravity">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>New Tab · WSP</title>
+  <style>
+    :root {
+      --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Consolas, monospace;
+
+      --px: 0px;
+      --py: 0px;
+
+      /* Dark Obsidian Liquid Glass Canvas */
+      --canvas-bg: #06080f;
+      --wallpaper: url('./assets/ntp-wallpaper-dark.jpg');
+      --vignette: radial-gradient(ellipse 88% 76% at 50% 42%, rgba(6, 8, 15, 0.24) 0%, rgba(6, 8, 15, 0.72) 100%);
+
+      --text-primary: rgba(246, 248, 253, 0.96);
+      --text-secondary: rgba(212, 221, 236, 0.72);
+      --text-muted: rgba(178, 190, 212, 0.50);
+
+      --glass-bg: rgba(255, 255, 255, 0.052);
+      --glass-bg-hover: rgba(255, 255, 255, 0.082);
+      --glass-bg-focus: rgba(14, 18, 30, 0.68);
+      --glass-dropdown-bg: rgba(12, 16, 27, 0.84);
+      --glass-border: rgba(255, 255, 255, 0.11);
+      --glass-border-hover: rgba(255, 255, 255, 0.20);
+      --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.20);
+      --glass-shadow: 0 18px 46px rgba(0, 0, 0, 0.42), var(--glass-rim);
+
+      --tile-bg: rgba(255, 255, 255, 0.048);
+      --tile-bg-hover: rgba(255, 255, 255, 0.095);
+      --tile-shadow: 0 12px 30px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.19);
+      --tile-shadow-hover: 0 18px 36px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.30);
+
+      --pill-bg: rgba(10, 14, 24, 0.54);
+      --pill-border: rgba(255, 255, 255, 0.10);
+      --pill-hover-bg: rgba(16, 22, 36, 0.72);
+
+      --kbd-bg: rgba(255, 255, 255, 0.07);
+      --kbd-border: rgba(255, 255, 255, 0.14);
+
+      --emerald: #2dd4bf;
+      --emerald-dot: #34d399;
+      --emerald-glow: rgba(52, 211, 153, 0.52);
+
+      /* Antigravity Gemini Prism Accent (Default) */
+      --accent-1: #4f8cff;
+      --accent-2: #8b5cf6;
+      --accent-3: #2dd4bf;
+      --accent-primary: #60a5fa;
+      --accent-focus-border: rgba(114, 154, 255, 0.46);
+      --accent-focus-halo: 0 0 0 1px rgba(79, 140, 255, 0.28), 0 0 36px rgba(79, 140, 255, 0.16), 0 0 56px rgba(139, 92, 246, 0.11);
+      --orb-opacity: 0.16;
+      --orb-a: radial-gradient(circle at 50% 50%, rgba(79, 140, 255, 0.92), rgba(139, 92, 246, 0.56) 46%, transparent 72%);
+      --orb-b: radial-gradient(circle at 50% 50%, rgba(45, 212, 191, 0.85), rgba(79, 140, 255, 0.45) 48%, transparent 74%);
+    }
+
+    html[data-accent="emerald"] {
+      --accent-1: #10b981;
+      --accent-2: #2dd4bf;
+      --accent-3: #34d399;
+      --accent-primary: #34d399;
+      --accent-focus-border: rgba(52, 211, 153, 0.46);
+      --accent-focus-halo: 0 0 0 1px rgba(52, 211, 153, 0.26), 0 0 34px rgba(16, 185, 129, 0.16), 0 0 52px rgba(45, 212, 191, 0.10);
+      --orb-a: radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.88), rgba(45, 212, 191, 0.48) 46%, transparent 72%);
+      --orb-b: radial-gradient(circle at 50% 50%, rgba(52, 211, 153, 0.82), rgba(20, 184, 166, 0.42) 48%, transparent 74%);
+    }
+
+    html[data-accent="sapphire"] {
+      --accent-1: #3b82f6;
+      --accent-2: #60a5fa;
+      --accent-3: #38bdf8;
+      --accent-primary: #60a5fa;
+      --accent-focus-border: rgba(96, 165, 250, 0.48);
+      --accent-focus-halo: 0 0 0 1px rgba(59, 130, 246, 0.28), 0 0 36px rgba(59, 130, 246, 0.18), 0 0 54px rgba(56, 189, 248, 0.10);
+      --orb-a: radial-gradient(circle at 50% 50%, rgba(59, 130, 246, 0.90), rgba(96, 165, 250, 0.50) 46%, transparent 72%);
+      --orb-b: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.82), rgba(37, 99, 235, 0.44) 48%, transparent 74%);
+    }
+
+    html[data-accent="frost"] {
+      --accent-1: #e2e8f0;
+      --accent-2: #94a3b8;
+      --accent-3: #cbd5e1;
+      --accent-primary: #e2e8f0;
+      --accent-focus-border: rgba(226, 232, 240, 0.36);
+      --accent-focus-halo: 0 0 0 1px rgba(226, 232, 240, 0.22), 0 0 30px rgba(226, 232, 240, 0.12);
+      --orb-a: radial-gradient(circle at 50% 50%, rgba(226, 232, 240, 0.56), rgba(148, 163, 184, 0.32) 46%, transparent 72%);
+      --orb-b: radial-gradient(circle at 50% 50%, rgba(203, 213, 225, 0.52), rgba(148, 163, 184, 0.26) 48%, transparent 74%);
+    }
+
+    /* Light Crystal Liquid Glass Canvas */
+    html[data-theme="light"] {
+      --canvas-bg: #eef2f8;
+      --wallpaper: url('./assets/ntp-wallpaper-light.jpg');
+      --vignette: radial-gradient(ellipse 92% 82% at 50% 42%, rgba(238, 242, 248, 0.10) 0%, rgba(226, 232, 244, 0.46) 100%);
+
+      --text-primary: rgba(15, 23, 42, 0.92);
+      --text-secondary: rgba(30, 41, 59, 0.68);
+      --text-muted: rgba(51, 65, 85, 0.54);
+
+      --glass-bg: rgba(255, 255, 255, 0.66);
+      --glass-bg-hover: rgba(255, 255, 255, 0.80);
+      --glass-bg-focus: rgba(255, 255, 255, 0.90);
+      --glass-dropdown-bg: rgba(255, 255, 255, 0.90);
+      --glass-border: rgba(15, 23, 42, 0.085);
+      --glass-border-hover: rgba(15, 23, 42, 0.15);
+      --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+      --glass-shadow: 0 14px 36px rgba(15, 23, 42, 0.08), var(--glass-rim);
+
+      --tile-bg: rgba(255, 255, 255, 0.64);
+      --tile-bg-hover: rgba(255, 255, 255, 0.86);
+      --tile-shadow: 0 10px 24px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+      --tile-shadow-hover: 0 14px 30px rgba(15, 23, 42, 0.11), inset 0 1px 0 rgba(255, 255, 255, 1);
+
+      --pill-bg: rgba(255, 255, 255, 0.66);
+      --pill-border: rgba(15, 23, 42, 0.085);
+      --pill-hover-bg: rgba(255, 255, 255, 0.86);
+
+      --kbd-bg: rgba(15, 23, 42, 0.055);
+      --kbd-border: rgba(15, 23, 42, 0.12);
+
+      --emerald: #059669;
+      --emerald-dot: #10b981;
+      --emerald-glow: rgba(16, 185, 129, 0.36);
+      --orb-opacity: 0.12;
+      --accent-primary: #2563eb;
+      --accent-focus-border: rgba(79, 140, 255, 0.42);
+      --accent-focus-halo: 0 0 0 1px rgba(79, 140, 255, 0.22), 0 14px 36px rgba(79, 140, 255, 0.12), 0 18px 42px rgba(139, 92, 246, 0.08);
+    }
+
+    html[data-theme="light"][data-accent="emerald"] {
+      --accent-primary: #059669;
+      --accent-focus-border: rgba(5, 150, 105, 0.40);
+      --accent-focus-halo: 0 0 0 1px rgba(5, 150, 105, 0.20), 0 14px 36px rgba(16, 185, 129, 0.12);
+    }
+
+    html[data-theme="light"][data-accent="sapphire"] {
+      --accent-primary: #1d4ed8;
+      --accent-focus-border: rgba(37, 99, 235, 0.42);
+      --accent-focus-halo: 0 0 0 1px rgba(37, 99, 235, 0.22), 0 14px 36px rgba(59, 130, 246, 0.12);
+    }
+
+    html[data-theme="light"][data-accent="frost"] {
+      --accent-primary: #334155;
+      --accent-focus-border: rgba(51, 65, 85, 0.28);
+      --accent-focus-halo: 0 0 0 1px rgba(51, 65, 85, 0.14), 0 14px 32px rgba(15, 23, 42, 0.09);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      height: 100%;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background-color: var(--canvas-bg);
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Living Optical Glass Canvas */
+    .canvas-layer {
+      position: fixed;
+      inset: -14px;
+      background-color: var(--canvas-bg);
+      background-image: var(--wallpaper);
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+      transform: translate3d(calc(var(--px) * -0.55), calc(var(--py) * -0.55), 0) scale(1.025);
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+      pointer-events: none;
+      z-index: 0;
+      will-change: transform;
+    }
+
+    .canvas-vignette {
+      position: fixed;
+      inset: 0;
+      background: var(--vignette);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .caustic-stage {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+      z-index: 2;
+      transform: translate3d(var(--px), var(--py), 0);
+      transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+    }
+
+    .caustic-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(84px);
+      opacity: var(--orb-opacity);
+      will-change: transform;
+    }
+
+    .caustic-orb-a {
+      width: min(56vw, 660px);
+      height: min(56vw, 660px);
+      top: -16%;
+      left: 14%;
+      background: var(--orb-a);
+      animation: drift-a 26s ease-in-out infinite alternate;
+    }
+
+    .caustic-orb-b {
+      width: min(52vw, 620px);
+      height: min(52vw, 620px);
+      bottom: -18%;
+      right: 12%;
+      background: var(--orb-b);
+      animation: drift-b 32s ease-in-out infinite alternate;
+    }
+
+    @keyframes drift-a {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(42px, 28px, 0) scale(1.08); }
+    }
+
+    @keyframes drift-b {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(-44px, -26px, 0) scale(1.07); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .caustic-orb-a, .caustic-orb-b { animation: none; }
+    }
+
+    .page {
+      position: relative;
+      z-index: 3;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 44px 24px 26px;
+    }
+
+    .hero {
+      width: 100%;
+      max-width: 620px;
+      margin: auto 0;
+      padding-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 32px;
+    }
+
+    /* Minimal Ambient Header: Crystal Emblem + Thin Tabular Clock */
+    .ambient-header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      user-select: none;
+    }
+
+    .brand-emblem {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 5px 12px 5px 6px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(26px) saturate(185%);
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22), var(--glass-rim);
+    }
+
+    html[data-theme="light"] .brand-emblem {
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06), var(--glass-rim);
+    }
+
+    .brand-icon-wrap {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+    }
+
+    .brand-logo {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      object-position: center;
+      transform: scale(1.48);
+    }
+
+    .brand-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-indent: 0.18em;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    .clock-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .clock-time {
+      font-size: clamp(46px, 7.2vw, 66px);
+      font-weight: 260;
+      letter-spacing: -0.045em;
+      line-height: 1.02;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-primary);
+      text-shadow: 0 8px 32px rgba(0, 0, 0, 0.22);
+    }
+
+    html[data-theme="light"] .clock-time {
+      text-shadow: 0 4px 20px rgba(255, 255, 255, 0.65);
+    }
+
+    .clock-date {
+      font-size: 13.5px;
+      font-weight: 430;
+      letter-spacing: 0.015em;
+      color: var(--text-secondary);
+    }
+
+    /* Floating Liquid Glass Search Capsule + Autocomplete */
+    .search-shell {
+      position: relative;
+      width: 100%;
+      max-width: 600px;
+      z-index: 20;
+    }
+
+    .search-form {
+      position: relative;
+      width: 100%;
+      height: 54px;
+      border-radius: 999px;
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(28px) saturate(190%);
+      -webkit-backdrop-filter: blur(28px) saturate(190%);
+      box-shadow: var(--glass-shadow);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 18px 0 20px;
+      transition: background 180ms ease, border-color 180ms ease, box-shadow 200ms ease, border-radius 160ms ease;
+    }
+
+    .search-form::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.10) 0%, transparent 46%);
+      pointer-events: none;
+    }
+
+    html[data-theme="light"] .search-form::before {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0%, transparent 48%);
+    }
+
+    .search-form:hover {
+      background: var(--glass-bg-hover);
+      border-color: var(--glass-border-hover);
+    }
+
+    .search-form:focus-within {
+      background: var(--glass-bg-focus);
+      border-color: var(--accent-focus-border);
+      box-shadow: var(--glass-shadow), var(--accent-focus-halo);
+    }
+
+    .search-shell.is-open .search-form {
+      border-radius: 26px 26px 0 0;
+      border-bottom-color: var(--glass-border);
+    }
+
+    .search-glyph {
+      width: 18px;
+      height: 18px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      transition: color 160ms ease;
+    }
+
+    .search-form:focus-within .search-glyph {
+      color: var(--accent-primary);
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      font-weight: 430;
+      letter-spacing: -0.005em;
+    }
+
+    .search-input::placeholder {
+      color: var(--text-muted);
+    }
+
+    .search-kbd {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--kbd-bg);
+      border: 1px solid var(--kbd-border);
+      flex-shrink: 0;
+      user-select: none;
+      transition: opacity 140ms ease;
+    }
+
+    .search-form:focus-within .search-kbd {
+      opacity: 0.45;
+    }
+
+    /* Frosted Liquid Glass Autocomplete Dropdown */
+    .suggest-list {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      list-style: none;
+      background: var(--glass-dropdown-bg);
+      border: 1px solid var(--accent-focus-border);
+      border-top: none;
+      border-radius: 0 0 26px 26px;
+      backdrop-filter: blur(32px) saturate(195%);
+      -webkit-backdrop-filter: blur(32px) saturate(195%);
+      box-shadow: 0 24px 52px rgba(0, 0, 0, 0.46), var(--accent-focus-halo);
+      padding: 6px 8px 10px;
+      overflow: hidden;
+    }
+
+    html[data-theme="light"] .suggest-list {
+      box-shadow: 0 22px 44px rgba(15, 23, 42, 0.13), var(--accent-focus-halo);
+    }
+
+    .suggest-list[hidden] {
+      display: none !important;
+    }
+
+    .suggest-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 14px;
+      border-radius: 14px;
+      cursor: pointer;
+      font-size: 14px;
+      color: var(--text-primary);
+      transition: background 110ms ease;
+    }
+
+    .suggest-item:hover,
+    .suggest-item.is-selected {
+      background: var(--glass-bg-hover);
+    }
+
+    html[data-theme="light"] .suggest-item:hover,
+    html[data-theme="light"] .suggest-item.is-selected {
+      background: rgba(15, 23, 42, 0.055);
+    }
+
+    .suggest-left {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .suggest-icon {
+      width: 14px;
+      height: 14px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .suggest-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .suggest-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      max-width: 170px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .suggest-item[data-kind="instant"] .suggest-hint,
+    .suggest-item[data-kind="wsp"] .suggest-hint {
+      color: var(--emerald);
+      font-family: var(--font-mono);
+      font-weight: 520;
+    }
+
+    .suggest-item[data-kind="bang"] .suggest-text {
+      font-family: var(--font-mono);
+      color: var(--accent-primary);
+    }
+
+    /* 6 Minimalist Floating Liquid Glass Dock Tiles */
+    .dock {
+      display: grid;
+      grid-template-columns: repeat(6, 72px);
+      justify-content: center;
+      gap: 14px 18px;
+      margin-top: 2px;
+    }
+
+    @media (max-width: 580px) {
+      .dock {
+        grid-template-columns: repeat(3, 72px);
+        gap: 16px 20px;
+      }
+    }
+
+    .dock-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      cursor: pointer;
+      outline: none;
+      transition: color 150ms ease;
+    }
+
+    .dock-item:hover {
+      color: var(--text-primary);
+    }
+
+    .dock-tile {
+      position: relative;
+      width: 64px;
+      height: 64px;
+      border-radius: 18px;
+      background: var(--tile-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      box-shadow: var(--tile-shadow);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease, border-color 160ms ease, box-shadow 180ms ease;
+    }
+
+    .dock-tile::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, transparent 50%);
+      pointer-events: none;
+    }
+
+    html[data-theme="light"] .dock-tile::before {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.72) 0%, transparent 52%);
+    }
+
+    .dock-item:hover .dock-tile {
+      transform: translateY(-3px);
+      background: var(--tile-bg-hover);
+      border-color: var(--glass-border-hover);
+      box-shadow: var(--tile-shadow-hover);
+    }
+
+    .dock-item:active .dock-tile {
+      transform: translateY(-1px) scale(0.96);
+    }
+
+    .dock-item:focus-visible .dock-tile {
+      border-color: var(--accent-focus-border);
+      box-shadow: var(--tile-shadow-hover), var(--accent-focus-halo);
+    }
+
+    .tile-brand-img {
+      width: 28px;
+      height: 28px;
+      display: block;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.26));
+    }
+
+    .tile-brand-img.yt {
+      width: 31px;
+      height: 31px;
+    }
+
+    html[data-theme="light"] .tile-brand-img.gh {
+      filter: invert(1) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.14));
+    }
+
+    .tile-mini-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.28);
+    }
+
+    .tile-mini-logo img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      transform: scale(1.42);
+    }
+
+    .dock-label {
+      font-size: 11.5px;
+      font-weight: 470;
+      letter-spacing: -0.005em;
+      white-space: nowrap;
+    }
+
+    /* Whisper-Quiet Floating Bottom Glass Pill */
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 9px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      backdrop-filter: blur(26px) saturate(185%);
+      -webkit-backdrop-filter: blur(26px) saturate(185%);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28), var(--glass-rim);
+      font-size: 11.5px;
+      font-weight: 460;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.005em;
+      user-select: none;
+      cursor: pointer;
+      transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
+    }
+
+    html[data-theme="light"] .status-pill {
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.07), var(--glass-rim);
+    }
+
+    .status-pill:hover {
+      background: var(--pill-hover-bg);
+      border-color: var(--glass-border-hover);
+      transform: translateY(-1px);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--emerald-dot);
+      box-shadow: 0 0 10px var(--emerald-glow);
+      flex-shrink: 0;
+    }
+
+    .status-sep {
+      color: var(--text-muted);
+      opacity: 0.6;
+    }
+
+    .status-mono {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-primary);
+      opacity: 0.88;
+    }
+
+    .status-link {
+      background: none;
+      border: none;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+    }
+
+    .status-link:hover {
+      color: var(--text-primary);
+    }
+
+    .status-accent {
+      color: var(--emerald);
+      font-weight: 560;
+    }
+
+    .pill-kbd {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-muted);
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--kbd-bg);
+      border: 1px solid var(--kbd-border);
+      margin-left: 2px;
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas-layer" aria-hidden="true"></div>
+  <div class="canvas-vignette" aria-hidden="true"></div>
+  <div class="caustic-stage" aria-hidden="true">
+    <div class="caustic-orb caustic-orb-a"></div>
+    <div class="caustic-orb caustic-orb-b"></div>
+  </div>
+
+  <div class="page">
+    <main class="hero">
+      <header class="ambient-header">
+        <div class="brand-emblem">
+          <div class="brand-icon-wrap">
+            <img src="./assets/wsp-logo.png" class="brand-logo" alt="WSP" />
+          </div>
+          <span class="brand-label">WSP</span>
+        </div>
+
+        <div class="clock-group">
+          <time id="ntp-clock" class="clock-time" aria-live="off">00:00</time>
+          <div id="ntp-date" class="clock-date"></div>
+        </div>
+      </header>
+
+      <div id="ntp-search-shell" class="search-shell">
+        <form id="ntp-search-form" class="search-form" autocomplete="off" role="search">
+          <svg class="search-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.65" />
+            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+          </svg>
+          <input
+            id="ntp-search-input"
+            class="search-input"
+            type="text"
+            autofocus
+            spellcheck="false"
+            placeholder="Search with WSP or enter address"
+            aria-label="Search with WSP or enter address"
+            aria-autocomplete="list"
+            aria-expanded="false"
+            aria-controls="ntp-suggest-list"
+          />
+          <kbd class="search-kbd" aria-hidden="true">Ctrl K</kbd>
+        </form>
+        <ul id="ntp-suggest-list" class="suggest-list" role="listbox" hidden></ul>
+      </div>
+
+      <nav class="dock" aria-label="Quick access">
+        <button type="button" class="dock-item" data-nav="https://google.com">
+          <span class="dock-tile">
+            <img class="tile-brand-img" src="./assets/tile-google.svg" alt="Google" />
+          </span>
+          <span class="dock-label">Google</span>
+        </button>
+
+        <button type="button" class="dock-item" data-nav="https://github.com">
+          <span class="dock-tile">
+            <img class="tile-brand-img gh" src="./assets/tile-github.svg" alt="GitHub" />
+          </span>
+          <span class="dock-label">GitHub</span>
+        </button>
+
+        <button type="button" class="dock-item" data-nav="https://youtube.com">
+          <span class="dock-tile">
+            <img class="tile-brand-img yt" src="./assets/tile-youtube.svg" alt="YouTube" />
+          </span>
+          <span class="dock-label">YouTube</span>
+        </button>
+
+        <button type="button" class="dock-item" data-nav="benchmarks">
+          <span class="dock-tile">
+            <span class="tile-mini-logo">
+              <img src="./assets/tile-benchmarks.png" alt="Benchmarks" />
+            </span>
+          </span>
+          <span class="dock-label">Benchmarks</span>
+        </button>
+
+        <button type="button" class="dock-item" data-nav="security">
+          <span class="dock-tile">
+            <span class="tile-mini-logo">
+              <img src="./assets/tile-security.png" alt="Security" />
+            </span>
+          </span>
+          <span class="dock-label">Security</span>
+        </button>
+
+        <button type="button" class="dock-item" data-nav="wsp.local">
+          <span class="dock-tile">
+            <span class="tile-mini-logo">
+              <img src="./assets/wsp-logo.png" alt="WSP Lab" />
+            </span>
+          </span>
+          <span class="dock-label">WSP Lab</span>
+        </button>
+      </nav>
+    </main>
+
+    <footer id="status-pill" class="status-pill" aria-label="WSP runtime status" title="Open WSP Security Center">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span id="stat-pq" class="status-mono">WSP-TP &middot; ML-KEM-768 + ML-DSA-65</span>
+      <span class="status-sep" aria-hidden="true">&middot;</span>
+      <button type="button" id="stat-checks" class="status-link status-accent" title="Open WSP Proof Center">1.07T checks</button>
+      <span class="status-sep" aria-hidden="true">&middot;</span>
+      <span id="stat-blocked">0 trackers</span>
+      <kbd class="pill-kbd" aria-hidden="true">Ctrl+K</kbd>
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+      const api = window.heliumAPI;
+      const VALID_ACCENTS = new Set(['antigravity', 'emerald', 'sapphire', 'frost']);
+
+      const root = document.documentElement;
+      const clockEl = document.getElementById('ntp-clock');
+      const dateEl = document.getElementById('ntp-date');
+      const shell = document.getElementById('ntp-search-shell');
+      const form = document.getElementById('ntp-search-form');
+      const input = document.getElementById('ntp-search-input');
+      const suggestList = document.getElementById('ntp-suggest-list');
+      const statusPill = document.getElementById('status-pill');
+      const statBlocked = document.getElementById('stat-blocked');
+      const statChecks = document.getElementById('stat-checks');
+      const statPq = document.getElementById('stat-pq');
+
+      function navigate(target) {
+        if (!target) return;
+        if (api && typeof api.openInActiveTab === 'function') {
+          api.openInActiveTab(target);
+        } else if (target.startsWith('http')) {
+          window.location.href = target;
+        }
+      }
+
+      // Live Minimal Ambient Clock
+      function updateClock() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        clockEl.textContent = `${hh}:${mm}`;
+        try {
+          dateEl.textContent = now.toLocaleDateString(undefined, {
+            weekday: 'long',
+            month: 'short',
+            day: 'numeric',
+          });
+        } catch {
+          dateEl.textContent = now.toDateString();
+        }
+      }
+      updateClock();
+      setInterval(updateClock, 10000);
+
+      // Gentle <= 6px pointer parallax for optical glass depth
+      let targetX = 0;
+      let targetY = 0;
+      let rafPending = false;
+
+      function flushParallax() {
+        rafPending = false;
+        root.style.setProperty('--px', `${targetX.toFixed(2)}px`);
+        root.style.setProperty('--py', `${targetY.toFixed(2)}px`);
+      }
+
+      window.addEventListener('pointermove', (e) => {
+        const nx = (e.clientX / Math.max(window.innerWidth, 1) - 0.5) * 2;
+        const ny = (e.clientY / Math.max(window.innerHeight, 1) - 0.5) * 2;
+        targetX = Math.max(-6, Math.min(6, nx * 5.5));
+        targetY = Math.max(-6, Math.min(6, ny * 5.5));
+        if (!rafPending) {
+          rafPending = true;
+          requestAnimationFrame(flushParallax);
+        }
+      }, { passive: true });
+
+      // Keyboard shortcut Ctrl+K focuses search capsule
+      window.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          input.focus();
+          input.select();
+        }
+      });
+
+      // Frosted Liquid Glass Live Autocomplete
+      let suggestions = [];
+      let selectedIdx = -1;
+      let debounceTimer = null;
+      let suggestSeq = 0;
+
+      function closeSuggest() {
+        suggestions = [];
+        selectedIdx = -1;
+        suggestList.hidden = true;
+        suggestList.textContent = '';
+        shell.classList.remove('is-open');
+        input.setAttribute('aria-expanded', 'false');
+      }
+
+      function setSelected(nextIdx) {
+        const rows = Array.from(suggestList.children);
+        if (!rows.length) {
+          selectedIdx = -1;
+          return;
+        }
+        if (nextIdx < -1) nextIdx = rows.length - 1;
+        if (nextIdx >= rows.length) nextIdx = -1;
+        selectedIdx = nextIdx;
+        rows.forEach((li, i) => {
+          const active = i === selectedIdx;
+          li.classList.toggle('is-selected', active);
+          li.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+      }
+
+      function pickSuggestion(item) {
+        if (!item) return;
+        closeSuggest();
+        if (item.kind === 'bang') {
+          input.value = item.text || '';
+          input.focus();
+          return;
+        }
+        const target = (item.url || item.text || '').trim();
+        if (target) navigate(target);
+      }
+
+      function renderSuggestions(list) {
+        suggestions = Array.isArray(list) ? list.slice(0, 7) : [];
+        selectedIdx = -1;
+        suggestList.textContent = '';
+
+        if (!suggestions.length) {
+          closeSuggest();
+          return;
+        }
+
+        for (let i = 0; i < suggestions.length; i++) {
+          const item = suggestions[i];
+          const li = document.createElement('li');
+          li.className = 'suggest-item';
+          li.setAttribute('role', 'option');
+          li.setAttribute('aria-selected', 'false');
+          li.dataset.kind = item.kind || 'web';
+
+          const left = document.createElement('span');
+          left.className = 'suggest-left';
+
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('class', 'suggest-icon');
+          svg.setAttribute('viewBox', '0 0 20 20');
+          svg.setAttribute('fill', 'none');
+          svg.setAttribute('aria-hidden', 'true');
+          const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          c.setAttribute('cx', '9');
+          c.setAttribute('cy', '9');
+          c.setAttribute('r', '5.5');
+          c.setAttribute('stroke', 'currentColor');
+          c.setAttribute('stroke-width', '1.6');
+          const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          p.setAttribute('d', 'M13.5 13.5L17 17');
+          p.setAttribute('stroke', 'currentColor');
+          p.setAttribute('stroke-width', '1.6');
+          p.setAttribute('stroke-linecap', 'round');
+          svg.appendChild(c);
+          svg.appendChild(p);
+
+          const textSpan = document.createElement('span');
+          textSpan.className = 'suggest-text';
+          textSpan.textContent = item.text || '';
+
+          left.appendChild(svg);
+          left.appendChild(textSpan);
+          li.appendChild(left);
+
+          if (item.hint) {
+            const hintSpan = document.createElement('span');
+            hintSpan.className = 'suggest-hint';
+            hintSpan.textContent = item.hint;
+            li.appendChild(hintSpan);
+          }
+
+          li.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            pickSuggestion(item);
+          });
+
+          suggestList.appendChild(li);
+        }
+
+        suggestList.hidden = false;
+        shell.classList.add('is-open');
+        input.setAttribute('aria-expanded', 'true');
+      }
+
+      async function querySuggest(val) {
+        if (!val.trim() || !api || typeof api.searchSuggest !== 'function') {
+          closeSuggest();
+          return;
+        }
+        const seq = ++suggestSeq;
+        try {
+          const res = await api.searchSuggest(val);
+          if (seq !== suggestSeq || document.activeElement !== input) return;
+          renderSuggestions(res);
+        } catch {
+          if (seq === suggestSeq) closeSuggest();
+        }
+      }
+
+      input.addEventListener('input', () => {
+        if (debounceTimer) clearTimeout(debounceTimer);
+        const val = input.value;
+        if (!val.trim()) {
+          closeSuggest();
+          return;
+        }
+        debounceTimer = setTimeout(() => querySuggest(val), 110);
+      });
+
+      input.addEventListener('keydown', (e) => {
+        if (suggestList.hidden || !suggestions.length) {
+          if (e.key === 'Escape') closeSuggest();
+          return;
+        }
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          setSelected(selectedIdx + 1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          setSelected(selectedIdx - 1);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeSuggest();
+        } else if (e.key === 'Enter' && selectedIdx >= 0 && suggestions[selectedIdx]) {
+          e.preventDefault();
+          pickSuggestion(suggestions[selectedIdx]);
+        }
+      });
+
+      input.addEventListener('blur', () => {
+        setTimeout(closeSuggest, 130);
+      });
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        closeSuggest();
+        const val = input.value.trim();
+        if (val) navigate(val);
+      });
+
+      document.querySelectorAll('.dock-item[data-nav]').forEach((tile) => {
+        tile.addEventListener('click', () => navigate(tile.dataset.nav));
+      });
+
+      statChecks.addEventListener('click', (e) => {
+        e.stopPropagation();
+        navigate('benchmarks');
+      });
+
+      statusPill.addEventListener('click', () => navigate('security'));
+
+      function formatChecks(count) {
+        if (count >= 1e12) return `${(count / 1e12).toFixed(2)}T checks`;
+        if (count >= 1e9) return `${(count / 1e9).toFixed(2)}B checks`;
+        if (count >= 1e6) return `${(count / 1e6).toFixed(2)}M checks`;
+        return `${count.toLocaleString()} checks`;
+      }
+
+      function applyState(st) {
+        if (!st) return;
+        if (st.theme === 'light' || st.theme === 'dark') {
+          root.setAttribute('data-theme', st.theme);
+        }
+        if (st.accent && VALID_ACCENTS.has(st.accent)) {
+          root.setAttribute('data-accent', st.accent);
+        }
+        if (typeof st.totalBlocked === 'number') {
+          const n = st.totalBlocked;
+          statBlocked.textContent = `${n.toLocaleString()} ${n === 1 ? 'tracker' : 'trackers'}`;
+        }
+      }
+
+      async function fetchJson(path) {
+        if (!api || typeof api.fetchWspApi !== 'function') return null;
+        const raw = await api.fetchWspApi(path);
+        if (raw && typeof raw === 'object' && 'data' in raw) {
+          return raw.ok === false ? null : raw.data;
+        }
+        return raw;
+      }
+
+      async function loadTelemetry() {
+        if (!api) return;
+
+        let checks = 0;
+        const eps = [
+          '/api/trillion-proof',
+          '/api/mega-proof',
+          '/api/exponential-proof',
+          '/api/billion-proof',
+          '/api/frontier',
+        ];
+        if (typeof api.fetchWspApi === 'function') {
+          const results = await Promise.allSettled(eps.map((ep) => fetchJson(ep)));
+          for (const r of results) {
+            if (r.status === 'fulfilled' && r.value) {
+              const c = r.value.total_checks_executed || r.value.total_checks || 0;
+              if (typeof c === 'number' && c > 0) checks += c;
+            }
+          }
+        }
+
+        if (checks > 0) {
+          statChecks.textContent = formatChecks(checks);
+        }
+
+        try {
+          const st = typeof api.fetchWspApi === 'function' ? await fetchJson('/api/state') : null;
+          const live = st && st.post_quantum && st.post_quantum.live_browser_tls;
+          if (live && live.key_exchange_group) {
+            statPq.textContent = `WSP-TP \u00B7 ${live.key_exchange_group} + ML-DSA-65`;
+          } else if (typeof api.getWspStatus === 'function') {
+            const ws = await api.getWspStatus();
+            if (ws && ws.pqTls && ws.pqTls.keyExchange) {
+              statPq.textContent = `WSP-TP \u00B7 ${ws.pqTls.keyExchange} + ML-DSA-65`;
+            }
+          }
+        } catch {}
+      }
+
+      async function init() {
+        if (api) {
+          if (typeof api.onStateUpdate === 'function') {
+            api.onStateUpdate(applyState);
+          }
+          if (typeof api.getState === 'function') {
+            try {
+              applyState(await api.getState());
+            } catch {}
+          }
+        }
+        loadTelemetry();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

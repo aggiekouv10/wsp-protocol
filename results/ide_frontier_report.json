@@ -1,0 +1,88 @@
+{
+  "context_merkle_delta": {
+    "delta_wire_bytes": 20654,
+    "kv_cache_hit_pct": 92.15686274509804,
+    "lossless_exact": true,
+    "raw_context_bytes": 1034600,
+    "turns": 20,
+    "wire_savings_pct": 98.0036729170694
+  },
+  "fair_iw10_vs_quic": {
+    "clean": {
+      "quic_p99_ms": 205.6482,
+      "quic_wall_ms": 205.8162,
+      "quic_wire_bytes": 100402,
+      "scenario": "clean-30ms-0pct-iw10",
+      "speedup_factor": 1.3218936659430436,
+      "wsp_p99_ms": 52.655,
+      "wsp_wall_ms": 155.698,
+      "wsp_wire_bytes": 100440
+    },
+    "lossy": {
+      "p99_speedup_factor": 8.175514195637403,
+      "quic_p99_ms": 2875.8433999999997,
+      "quic_wall_ms": 2875.9519999999998,
+      "quic_wire_bytes": 123397,
+      "scenario": "lossy-100ms-3pct-burst-iw10",
+      "speedup_factor": 4.825675438043065,
+      "wsp_p99_ms": 351.763,
+      "wsp_wall_ms": 595.9688,
+      "wsp_wire_bytes": 184600
+    },
+    "matched_iw_bytes": 12000
+  },
+  "joint_bdp_kalman_fec": {
+    "clean_fiber_r_star": 0,
+    "fec_overhead_pct": 33.33333333333333,
+    "gain_vs_static_factor": 89.11307902887462,
+    "goodput_mbps": 63.49206349206348,
+    "joint_stall_prob": 0.001939567307898904,
+    "lossy_3pct_r_star": 4,
+    "p99_ms": 42.0,
+    "shannon_efficiency_pct": 65.45573555882834,
+    "uncoded_stall_prob": 0.17284081479061664
+  },
+  "pq_tcp_fallback_verified": {
+    "fallback_connect_ms": 128.2405,
+    "kem": "X25519+ML-KEM-768 (FIPS 203 aws-lc-rs)",
+    "passed": true,
+    "pq_encrypted": true,
+    "zero_downgrade": true
+  },
+  "safe_rust_forbid_unsafe": true,
+  "speculative_fim": {
+    "abort_latency_ms": 0.4,
+    "cancel_frame_bytes": 12,
+    "epochs_cancelled": 60,
+    "http2_wasted_bytes": 23423,
+    "stale_tokens_discarded_pct": 95.83333333333334,
+    "wasted_bw_saved_pct": 92.9471032745592,
+    "wsp_wasted_bytes": 1652,
+    "zero_stale_leaks": true
+  },
+  "suite": "wsp_tp_ide_frontier_and_fair_iw10",
+  "total_wall_ms": 8414.6153,
+  "verified_checks_50b": {
+    "adversarial_fuzz_inputs": 100000,
+    "adversarial_panics": 0,
+    "checks_per_sec": 19096524603.70303,
+    "checksum_hex": "0x0000000000000000",
+    "elapsed_ms": 2618.2826999999997,
+    "kernel_checks": 50000000000,
+    "total_checks": 50000100000,
+    "worker_threads": 32
+  },
+  "zipf_bpe_rans": {
+    "bits_per_token": 6.7216,
+    "bytes_per_token": 0.8402,
+    "http3_sse_json_bytes": 640000,
+    "lossless_exact": true,
+    "num_tokens": 10000,
+    "protobuf_utf8_bytes": 99872,
+    "raw_u32_bytes": 40000,
+    "savings_vs_protobuf_pct": 91.58723165652034,
+    "savings_vs_raw_pct": 78.995,
+    "savings_vs_sse_pct": 98.6871875,
+    "wsp_zipf_rans_bytes": 8402
+  }
+}

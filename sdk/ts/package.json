@@ -1,0 +1,57 @@
+{
+  "name": "@wsp-protocol/sdk",
+  "version": "1.0.0",
+  "description": "Zero-dependency TypeScript/ESM wire codec and unified WebTransport / WSS-Bin / H3-SSE client SDK for WSP (wsp/1)",
+  "type": "module",
+  "main": "./wsp.min.mjs",
+  "module": "./wsp.min.mjs",
+  "types": "./wsp-codec.d.ts",
+  "exports": {
+    ".": {
+      "types": "./wsp-codec.d.ts",
+      "import": "./wsp.min.mjs",
+      "default": "./wsp.min.mjs"
+    },
+    "./codec": {
+      "types": "./wsp-codec.d.ts",
+      "import": "./wsp-codec.mjs",
+      "default": "./wsp-codec.mjs"
+    },
+    "./full": {
+      "types": "./wsp-codec.d.ts",
+      "import": "./wsp-codec.mjs",
+      "default": "./wsp-codec.mjs"
+    },
+    "./min": {
+      "types": "./wsp-codec.d.ts",
+      "import": "./wsp.min.mjs",
+      "default": "./wsp.min.mjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "wsp.min.mjs",
+    "wsp-codec.mjs",
+    "wsp-codec.d.ts"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "node ./minify-sdk.mjs",
+    "test": "node ./test-codec.mjs"
+  },
+  "keywords": [
+    "wsp",
+    "webtransport",
+    "quic",
+    "websocket",
+    "post-quantum",
+    "wire-protocol",
+    "realtime",
+    "esm"
+  ],
+  "license": "MIT OR Apache-2.0",
+  "dependencies": {}
+}

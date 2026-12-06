@@ -1,0 +1,154 @@
+name: Security Audit, Continuous Benchmarks & Auto Pitch Deck
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  security-and-vulnerability-audit:
+    name: Security, Unsafe-Code & Vulnerability Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Enforce #![forbid(unsafe_code)] across all 6 custom WSP crates
+        shell: bash
+        run: |
+          set -euo pipefail
+          CRATES=(
+            "crates/wsp-varint"
+            "crates/wsp-wire"
+            "crates/wsp-compress"
+            "crates/wsp-sec"
+            "crates/wsp-scheduler"
+            "crates/wsp-transport"
+          )
+          for crate in "${CRATES[@]}"; do
+            lib_rs="${crate}/src/lib.rs"
+            if ! grep -q '#!\[forbid(unsafe_code)\]' "$lib_rs"; then
+              echo "::error file=${lib_rs}::Missing #![forbid(unsafe_code)] in ${lib_rs}"
+              exit 1
+            fi
+            echo "[PASS] #![forbid(unsafe_code)] verified in ${lib_rs}"
+          done
+
+      - name: Workspace Clippy strict lint gate (-D warnings)
+        shell: bash
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: RustSec vulnerability audit (cargo audit)
+        uses: rustsec/audit-check@v2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run adversarial decompression-bomb, tamper & PQ ratchet security suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release -p wsp-compress -p wsp-sec -p wsp-transport
+          cargo test --release --test post_quantum_tests --test challenger_security_tests
+
+  continuous-benchmarks-and-pitch-deck:
+    name: Continuous Release Benchmarks & Auto-Updating Pitch Deck (HTML + PDF)
+    needs: security-and-vulnerability-audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Build release benchmark & proof harnesses
+        shell: bash
+        run: |
+          set -euo pipefail
+          TARGETS=(
+            --test hyper_frontier_proof
+            --test mass_adoption_proof
+            --test wsp_transport_vs_quic
+          )
+          if [ -f "tests/ide_frontier_proof.rs" ]; then
+            TARGETS+=(--test ide_frontier_proof)
+          fi
+          if [ -f "tests/google_scale_chaos_proof.rs" ]; then
+            TARGETS+=(--test google_scale_chaos_proof)
+          fi
+          if [ -f "tests/ai_unified_agents_proof.rs" ]; then
+            TARGETS+=(--test ai_unified_agents_proof)
+          fi
+          cargo test --release --no-run "${TARGETS[@]}"
+
+      - name: Run live release benchmarks (hyper_frontier, ide_frontier, google_scale_chaos, mass_adoption, vs_quic)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --test hyper_frontier_proof -- --nocapture
+          if [ -f "tests/ide_frontier_proof.rs" ]; then
+            cargo test --release --test ide_frontier_proof -- --nocapture
+          fi
+          if [ -f "tests/google_scale_chaos_proof.rs" ]; then
+            cargo test --release --test google_scale_chaos_proof -- --nocapture
+          fi
+          if [ -f "tests/ai_unified_agents_proof.rs" ]; then
+            cargo test --release --test ai_unified_agents_proof -- --nocapture
+          fi
+          cargo test --release --test mass_adoption_proof -- --nocapture
+          cargo test --release --test wsp_transport_vs_quic -- --nocapture
+
+      - name: Generate auto-updating 11-slide HTML pitch deck
+        shell: bash
+        run: node scripts/generate_pitch_deck.mjs
+
+      - name: Install headless Electron & Xvfb dependencies for vector PDF export
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libatk-bridge2.0-0 || \
+            sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2 libgbm1 libatk-bridge2.0-0
+          npm --prefix helium-browser ci --ignore-scripts=false || npm install --no-save electron
+
+      - name: Export A4 Landscape vector PDF pitch deck via headless Electron
+        shell: bash
+        run: xvfb-run --auto-servernum --server-args="-screen 0 1400x990x24" node scripts/export_pitch_deck_pdf.mjs
+
+      - name: Upload pitch deck (HTML + PDF) and live benchmark telemetry artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: wsp-ai-ide-pitch-deck-and-benchmarks
+          path: |
+            pitch-deck/WSP_AI_IDE_PROPOSAL.html
+            pitch-deck/WSP_AI_IDE_PROPOSAL.pdf
+            results/*.json
+          retention-days: 30

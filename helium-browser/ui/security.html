@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="antigravity">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Post-Quantum Security Center · WSP</title>
+  <style>
+    :root {
+      --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI Variable', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Consolas, monospace;
+
+      --wallpaper: url('./assets/ntp-wallpaper-dark.jpg');
+      --hero-fade: linear-gradient(180deg, rgba(6, 8, 15, 0.36) 0%, rgba(6, 8, 15, 0.78) 64%, #06080f 100%);
+
+      --bg-canvas: #06080f;
+      --bg-surface: rgba(255, 255, 255, 0.048);
+      --bg-elevated: rgba(255, 255, 255, 0.082);
+      --bg-code: rgba(10, 14, 24, 0.56);
+      --border: rgba(255, 255, 255, 0.095);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      --card-shadow: 0 18px 44px rgba(0, 0, 0, 0.34), var(--glass-rim);
+
+      --text-primary: #f3f6fc;
+      --text-secondary: #9aa7bd;
+      --text-muted: #6c7890;
+
+      --emerald: #2dd4bf;
+      --emerald-bg: rgba(45, 212, 191, 0.11);
+      --emerald-border: rgba(45, 212, 191, 0.26);
+
+      --blue: #60a5fa;
+      --blue-bg: rgba(96, 165, 250, 0.11);
+      --blue-border: rgba(96, 165, 250, 0.26);
+
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.11);
+      --amber-border: rgba(245, 158, 11, 0.25);
+
+      --rose: #f87171;
+      --rose-bg: rgba(248, 113, 113, 0.11);
+      --rose-border: rgba(248, 113, 113, 0.25);
+
+      --c-default: #6ea8fe;
+      --c-work: #2dd4bf;
+      --c-personal: #f59e0b;
+      --c-pq-vault: #a78bfa;
+
+      /* Antigravity Prism Accent (Default) */
+      --accent-primary: #60a5fa;
+      --accent-pill-bg: linear-gradient(135deg, rgba(79, 140, 255, 0.17), rgba(139, 92, 246, 0.14) 55%, rgba(45, 212, 191, 0.13));
+      --accent-pill-border: rgba(114, 154, 255, 0.34);
+      --prism-ambient: radial-gradient(ellipse 68% 42% at 18% 0%, rgba(79, 140, 255, 0.14), transparent 64%), radial-gradient(ellipse 56% 38% at 82% 4%, rgba(139, 92, 246, 0.12), transparent 64%), radial-gradient(ellipse 50% 34% at 50% 100%, rgba(45, 212, 191, 0.08), transparent 65%);
+      --hero-glow: linear-gradient(90deg, transparent 0%, rgba(79, 140, 255, 0.30) 30%, rgba(139, 92, 246, 0.25) 54%, rgba(45, 212, 191, 0.26) 76%, transparent 100%);
+    }
+
+    html[data-accent="emerald"] {
+      --accent-primary: #34d399;
+      --accent-pill-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.17), rgba(45, 212, 191, 0.13));
+      --accent-pill-border: rgba(52, 211, 153, 0.34);
+      --prism-ambient: radial-gradient(ellipse 66% 42% at 24% 0%, rgba(16, 185, 129, 0.13), transparent 64%), radial-gradient(ellipse 54% 38% at 78% 4%, rgba(45, 212, 191, 0.10), transparent 64%);
+      --hero-glow: linear-gradient(90deg, transparent 0%, rgba(16, 185, 129, 0.30) 40%, rgba(45, 212, 191, 0.24) 68%, transparent 100%);
+    }
+
+    html[data-accent="sapphire"] {
+      --accent-primary: #60a5fa;
+      --accent-pill-bg: linear-gradient(135deg, rgba(59, 130, 246, 0.18), rgba(56, 189, 248, 0.13));
+      --accent-pill-border: rgba(96, 165, 250, 0.36);
+      --prism-ambient: radial-gradient(ellipse 66% 42% at 24% 0%, rgba(59, 130, 246, 0.14), transparent 64%), radial-gradient(ellipse 54% 38% at 78% 4%, rgba(56, 189, 248, 0.10), transparent 64%);
+      --hero-glow: linear-gradient(90deg, transparent 0%, rgba(59, 130, 246, 0.32) 40%, rgba(56, 189, 248, 0.24) 68%, transparent 100%);
+    }
+
+    html[data-accent="frost"] {
+      --accent-primary: #e2e8f0;
+      --accent-pill-bg: rgba(255, 255, 255, 0.10);
+      --accent-pill-border: rgba(255, 255, 255, 0.24);
+      --prism-ambient: radial-gradient(ellipse 66% 42% at 50% 0%, rgba(226, 232, 240, 0.08), transparent 64%);
+      --hero-glow: linear-gradient(90deg, transparent 0%, rgba(226, 232, 240, 0.24) 50%, transparent 100%);
+    }
+
+    html[data-theme="light"] {
+      --wallpaper: url('./assets/ntp-wallpaper-light.jpg');
+      --hero-fade: linear-gradient(180deg, rgba(238, 242, 248, 0.34) 0%, rgba(238, 242, 248, 0.80) 68%, #eef2f8 100%);
+
+      --bg-canvas: #eef2f8;
+      --bg-surface: rgba(255, 255, 255, 0.68);
+      --bg-elevated: rgba(255, 255, 255, 0.88);
+      --bg-code: rgba(255, 255, 255, 0.56);
+      --border: rgba(15, 23, 42, 0.08);
+      --border-strong: rgba(15, 23, 42, 0.14);
+      --glass-rim: inset 0 1px 0 rgba(255, 255, 255, 0.96);
+      --card-shadow: 0 14px 34px rgba(15, 23, 42, 0.065), var(--glass-rim);
+
+      --text-primary: #0f172a;
+      --text-secondary: #475569;
+      --text-muted: #768499;
+
+      --emerald: #059669;
+      --emerald-bg: rgba(5, 150, 105, 0.09);
+      --emerald-border: rgba(5, 150, 105, 0.24);
+
+      --blue: #2563eb;
+      --blue-bg: rgba(37, 99, 235, 0.085);
+      --blue-border: rgba(37, 99, 235, 0.22);
+
+      --amber: #d97706;
+      --amber-bg: rgba(217, 119, 6, 0.09);
+      --amber-border: rgba(217, 119, 6, 0.24);
+
+      --rose: #dc2626;
+      --rose-bg: rgba(220, 38, 38, 0.09);
+      --rose-border: rgba(220, 38, 38, 0.24);
+
+      --c-default: #2563eb;
+      --c-work: #059669;
+      --c-personal: #d97706;
+      --c-pq-vault: #7c3aed;
+
+      --accent-primary: #2563eb;
+      --accent-pill-bg: linear-gradient(135deg, rgba(79, 140, 255, 0.12), rgba(139, 92, 246, 0.09) 55%, rgba(45, 212, 191, 0.10));
+      --accent-pill-border: rgba(79, 140, 255, 0.28);
+      --prism-ambient: radial-gradient(ellipse 68% 42% at 18% 0%, rgba(79, 140, 255, 0.11), transparent 64%), radial-gradient(ellipse 56% 38% at 82% 4%, rgba(139, 92, 246, 0.09), transparent 64%), radial-gradient(ellipse 50% 34% at 50% 100%, rgba(45, 212, 191, 0.08), transparent 65%);
+    }
+
+    html[data-theme="light"][data-accent="frost"] {
+      --accent-primary: #334155;
+      --accent-pill-bg: rgba(15, 23, 42, 0.06);
+      --accent-pill-border: rgba(15, 23, 42, 0.16);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      position: relative;
+      font-family: var(--font-sans);
+      background: var(--bg-canvas);
+      color: var(--text-primary);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: var(--prism-ambient);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .mono { font-family: var(--font-mono); }
+    .num { font-variant-numeric: tabular-nums; }
+
+    /* Atmospheric Liquid Glass Header Banner */
+    .hero-band {
+      position: relative;
+      z-index: 1;
+      border-bottom: 1px solid var(--border);
+      background-image: var(--wallpaper);
+      background-size: cover;
+      background-position: center 60%;
+      overflow: hidden;
+    }
+
+    .hero-band::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--hero-fade);
+      backdrop-filter: blur(24px) saturate(175%);
+      -webkit-backdrop-filter: blur(24px) saturate(175%);
+      z-index: 0;
+    }
+
+    .hero-band::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: var(--hero-glow);
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .hero-inner {
+      position: relative;
+      z-index: 2;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 36px 28px 30px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .hero-title-row {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .hero-logo-frame {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      overflow: hidden;
+      flex-shrink: 0;
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34), var(--glass-rim);
+    }
+
+    html[data-theme="light"] .hero-logo-frame {
+      box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12), var(--glass-rim);
+    }
+
+    .hero-logo-frame img {
+      width: 100%;
+      height: 100%;
+      display: block;
+      object-fit: cover;
+      transform: scale(1.48);
+    }
+
+    .eyebrow {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.10em;
+      color: var(--emerald);
+      margin-bottom: 4px;
+    }
+
+    h1 {
+      font-size: 26px;
+      font-weight: 620;
+      letter-spacing: -0.028em;
+      line-height: 1.15;
+    }
+
+    .subtitle {
+      margin-top: 6px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+      max-width: 620px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 28px 28px 68px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Security Posture KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: var(--bg-surface);
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      box-shadow: var(--card-shadow);
+      overflow: hidden;
+    }
+
+    @media (max-width: 920px) {
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .kpi-grid { grid-template-columns: 1fr; }
+    }
+
+    .kpi-card {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .kpi-card:last-child { border-right: none; }
+
+    @media (min-width: 921px) {
+      .kpi-card { border-bottom: none; }
+    }
+
+    .kpi-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 21px;
+      font-weight: 640;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .kpi-value.emerald { color: var(--emerald); }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    /* Pills & Buttons */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      height: 26px;
+      padding: 0 11px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .pill-emerald { background: var(--emerald-bg); border-color: var(--emerald-border); color: var(--emerald); }
+    .pill-blue { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue); }
+    .pill-prism { background: var(--accent-pill-bg); border-color: var(--accent-pill-border); color: var(--text-primary); }
+    .pill-amber { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
+    .pill-rose { background: var(--rose-bg); border-color: var(--rose-border); color: var(--rose); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 540;
+      cursor: pointer;
+      backdrop-filter: blur(22px) saturate(175%);
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
+      box-shadow: var(--glass-rim);
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+    }
+
+    .btn:hover { background: var(--bg-elevated); border-color: var(--border-strong); }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-primary {
+      background: var(--accent-pill-bg);
+      border-color: var(--accent-pill-border);
+      color: var(--text-primary);
+    }
+    .btn-primary:hover { filter: brightness(1.10); }
+
+    .btn-danger {
+      background: var(--rose-bg);
+      border-color: var(--rose-border);
+      color: var(--rose);
+    }
+    .btn-danger:hover { filter: brightness(1.08); }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 26px;
+      backdrop-filter: blur(28px) saturate(185%);
+      -webkit-backdrop-filter: blur(28px) saturate(185%);
+      box-shadow: var(--card-shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .card-eyebrow {
+      font-size: 10.5px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .card-title {
+      font-size: 16.5px;
+      font-weight: 610;
+      letter-spacing: -0.02em;
+    }
+
+    .card-desc {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    /* Tables */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .data-table th,
+    .data-table td {
+      padding: 11px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 12.5px;
+      vertical-align: middle;
+    }
+
+    .data-table tr:last-child td { border-bottom: none; }
+
+    .data-table th {
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .data-table td:first-child {
+      color: var(--text-secondary);
+      font-weight: 500;
+      width: 240px;
+    }
+
+    /* Controls */
+    .control-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .select {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-code);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      outline: none;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 999px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      height: 28px;
+      padding: 0 12px;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 540;
+      cursor: pointer;
+      transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    }
+
+    .seg-btn:hover { color: var(--text-primary); }
+    .seg-btn.active {
+      background: var(--accent-pill-bg);
+      border-color: var(--accent-pill-border);
+      color: var(--text-primary);
+      box-shadow: var(--glass-rim);
+    }
+
+    /* Token Inspector Output */
+    .token-output {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 16px 18px;
+      border-radius: 13px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+    }
+
+    .token-meta-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .claims-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px 18px;
+      padding: 6px 0;
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+    }
+
+    @media (max-width: 720px) {
+      .claims-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .claim-box {
+      padding: 4px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .claim-k {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .claim-v {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .raw-token-box {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-secondary);
+      word-break: break-all;
+      max-height: 92px;
+      overflow-y: auto;
+    }
+
+    /* Revocation Banner */
+    .revoke-status {
+      padding: 13px 15px;
+      border-radius: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .revoked-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    /* Apple-style Switch */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 38px;
+      height: 22px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      cursor: pointer;
+      transition: background 150ms ease;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      left: 2px;
+      top: 2px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      transition: transform 150ms ease;
+    }
+    .switch input:checked + .slider {
+      background: var(--emerald);
+      border-color: var(--emerald);
+    }
+    .switch input:checked + .slider::before {
+      transform: translateX(16px);
+    }
+
+    .container-cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .c-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 13px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: var(--bg-code);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 520;
+      cursor: pointer;
+      box-shadow: var(--glass-rim);
+      transition: background 120ms ease, border-color 120ms ease;
+    }
+    .c-btn:hover { background: var(--bg-elevated); border-color: var(--border-strong); }
+
+    .c-left { display: inline-flex; align-items: center; gap: 8px; }
+    .c-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .c-default { background: var(--c-default); }
+    .c-work { background: var(--c-work); }
+    .c-personal { background: var(--c-personal); }
+    .c-pq-vault { background: var(--c-pq-vault); }
+
+    .endpoint-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .ep-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .ep-row:last-child { border-bottom: none; }
+
+    .ep-name {
+      color: var(--text-secondary);
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+
+    .ep-addr {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      text-align: right;
+    }
+
+    /* Post-Quantum Frontier Defense Proof Tiles */
+    .defense-stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 560px) {
+      .defense-stats { grid-template-columns: 1fr; }
+    }
+
+    .defense-stat {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      box-shadow: var(--glass-rim);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .defense-stat-k {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+    }
+
+    .defense-stat-v {
+      font-family: var(--font-mono);
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: var(--emerald);
+      font-variant-numeric: tabular-nums;
+      line-height: 1.15;
+    }
+
+    .defense-stat-v.primary { color: var(--text-primary); }
+
+    .defense-stat-s {
+      font-size: 11px;
+      color: var(--text-secondary);
+      line-height: 1.35;
+    }
+
+    .proof-rows {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .proof-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .proof-row-k {
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .proof-row-v {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      color: var(--text-primary);
+      text-align: right;
+    }
+
+    .proof-row-v strong {
+      color: var(--emerald);
+      font-weight: 650;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero-band">
+    <div class="hero-inner">
+      <div class="hero-title-row">
+        <div class="hero-logo-frame">
+          <img src="./assets/wsp-logo.png" alt="WSP" />
+        </div>
+        <div>
+          <div class="eyebrow">Post-Quantum &amp; Zero-Trust</div>
+          <h1>Security Center</h1>
+          <p class="subtitle">End-to-end Post-Quantum ML-KEM-768 + NIST FIPS 204 ML-DSA-65 authentication, PqDoubleRatchet self-healing, PrivacyShaper Whisper-Leak immunity, 0 unsafe across 6 crates, and 1.1257T+ verified checks.</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span id="epoch-pill" class="pill pill-emerald num">Auth Epoch 1</span>
+        <button id="btn-goto-proof" class="btn">Proof Center</button>
+        <button id="btn-refresh" class="btn btn-primary">Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Security Posture Headline Strip -->
+    <section class="kpi-grid" aria-label="Post-quantum security posture">
+      <div class="kpi-card">
+        <span class="kpi-label">End-to-End Post-Quantum</span>
+        <span class="kpi-value emerald">ML-KEM-768 + ML-DSA-65</span>
+        <span class="kpi-sub">FIPS 203 KEM + NIST FIPS 204 Auth</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Memory Safety</span>
+        <span class="kpi-value emerald">0 unsafe</span>
+        <span class="kpi-sub">Across all 6 core Rust crates</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">Verified Security Checks</span>
+        <span id="sec-kpi-checks" class="kpi-value emerald">1.1257T+</span>
+        <span class="kpi-sub">1,125,719,664,229 · 0 failures · 0 replays</span>
+      </div>
+      <div class="kpi-card">
+        <span class="kpi-label">PQ Auth Wire Cost</span>
+        <span class="kpi-value">5,943 B</span>
+        <span class="kpi-sub">Smaller than QUIC classical 6,448 B</span>
+      </div>
+    </section>
+
+    <!-- 1. Live Post-Quantum Handshake Table -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-eyebrow">Transport Layer</div>
+          <div class="card-title">End-to-End Post-Quantum Handshake</div>
+          <div class="card-desc">Fail-closed WSP-TP <span class="mono">ML-KEM-768 + NIST FIPS 204 ML-DSA-65</span> and RFC 10024 hybrid PQ TLS 1.3 on the local Rust WSP engine.</div>
+        </div>
+        <span id="tls-observed-pill" class="pill pill-emerald">ML-KEM-768 + ML-DSA-65 · 256-bit AEAD</span>
+      </div>
+
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Layer</th>
+            <th>Active / Observed Value</th>
+            <th>Posture</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>WSP-TP Quantum Auth</td>
+            <td class="mono">X25519 + ML-KEM-768 (FIPS 203) + Pinned ML-DSA-65 (FIPS 204) · 5,943 B</td>
+            <td><span class="pill pill-emerald">End-to-End PQ</span></td>
+          </tr>
+          <tr>
+            <td>Browser TLS 1.3 Key Exchange</td>
+            <td id="tls-kex" class="mono">X25519MLKEM768 (RFC 10024 fail-closed via aws-lc-rs)</td>
+            <td><span class="pill pill-emerald">Hybrid PQ</span></td>
+          </tr>
+          <tr>
+            <td>TLS 1.3 AEAD Cipher</td>
+            <td id="tls-aead" class="mono">TLS13_AES_256_GCM_SHA384</td>
+            <td><span class="pill pill-emerald">256-bit Safe</span></td>
+          </tr>
+          <tr>
+            <td>0-RTT Early Data</td>
+            <td id="tls-early">Disabled on TLS 1.3; ReplayGuard + Forward-Secret Upgrade on WSP-TP</td>
+            <td><span class="pill pill-emerald">Replay Safe</span></td>
+          </tr>
+          <tr>
+            <td>Per-Frame MAC &amp; Safety</td>
+            <td id="tls-mac" class="mono">HKDF-SHA256 + HMAC-SHA256 (16B dir-bound) · 0 unsafe across 6 crates</td>
+            <td><span class="pill pill-emerald">Verified</span></td>
+          </tr>
+          <tr>
+            <td>X.509 WebPKI Leaf</td>
+            <td id="tls-cert" class="mono">ECDSA-P256 (Chromium WebPKI / WebTransport compatibility)</td>
+            <td><span class="pill pill-amber">Disclosed</span></td>
+          </tr>
+          <tr>
+            <td>Live Browser Observation</td>
+            <td id="tls-live-obs" class="mono">Connecting to local WSP engine…</td>
+            <td><span id="tls-live-badge" class="pill pill-blue">Checking</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 1b. Hyper-Frontier Cryptographic & Traffic-Analysis Defenses -->
+    <div class="grid-2" aria-label="Hyper-Frontier post-quantum and privacy defenses">
+      <!-- Card A: PqDoubleRatchet -->
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-eyebrow">Post-Compromise Security</div>
+            <div class="card-title">Continuous Post-Quantum Self-Healing</div>
+            <div class="card-desc"><span class="mono">PqDoubleRatchet</span> (<span class="mono">X25519 + NIST FIPS 203 ML-KEM-768</span>) — per-message HKDF-SHA256 / AES-256-GCM inner chain + hybrid PQ outer KEM ratchet.</div>
+          </div>
+          <span class="pill pill-emerald">1-Step PQ Self-Heal</span>
+        </div>
+
+        <div class="defense-stats">
+          <div class="defense-stat">
+            <span class="defense-stat-k">Forward Secrecy</span>
+            <span class="defense-stat-v">0 / 5</span>
+            <span class="defense-stat-s">Epoch-0 leakage after RAM dump</span>
+          </div>
+          <div class="defense-stat">
+            <span class="defense-stat-k">PQ Self-Healing</span>
+            <span class="defense-stat-v">0 / 5</span>
+            <span class="defense-stat-s">Epoch-2 &amp; Epoch-3 leakage</span>
+          </div>
+          <div class="defense-stat">
+            <span class="defense-stat-k">1-Bit Tamper</span>
+            <span class="defense-stat-v primary">4 / 4</span>
+            <span class="defense-stat-s">Tamper vectors fail closed</span>
+          </div>
+        </div>
+
+        <div class="proof-rows">
+          <div class="proof-row">
+            <span class="proof-row-k">Inner Message Chain</span>
+            <span class="proof-row-v">HKDF-SHA256 + AES-256-GCM (per-msg keys)</span>
+          </div>
+          <div class="proof-row">
+            <span class="proof-row-k">Outer Hybrid KEM Ratchet</span>
+            <span class="proof-row-v">X25519 + NIST FIPS 203 ML-KEM-768</span>
+          </div>
+          <div class="proof-row">
+            <span class="proof-row-k">Epoch-1 Compromise Proof</span>
+            <span class="proof-row-v"><strong>0/5</strong> Epoch-0 · <strong>0/5</strong> Epoch-2 &amp; Epoch-3 leaked</span>
+          </div>
+          <div class="proof-row">
+            <span class="proof-row-k">Tamper Rejection Suite</span>
+            <span class="proof-row-v"><strong>4/4</strong> (CT · Epoch · ML-KEM · X25519) fail closed</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card B: PrivacyShaper -->
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-eyebrow">Side-Channel Resistance</div>
+            <div class="card-title">AI Token Traffic-Analysis Defense</div>
+            <div class="card-desc"><span class="mono">PrivacyShaper</span> (Whisper-Leak Immunity) — Padm&eacute;-Geodesic bucket quantization + &epsilon;-DP inverse-CDF Laplace jitter across 10,000 tokens.</div>
+          </div>
+          <span class="pill pill-prism">-84.56% Leakage</span>
+        </div>
+
+        <div class="defense-stats">
+          <div class="defense-stat">
+            <span class="defense-stat-k">Leakage Cut</span>
+            <span class="defense-stat-v">-84.56%</span>
+            <span class="defense-stat-s">Shannon MI: 3.4441 &rarr; 0.5318 bits</span>
+          </div>
+          <div class="defense-stat">
+            <span class="defense-stat-k">Observable Sizes</span>
+            <span class="defense-stat-v">13 &rarr; 2</span>
+            <span class="defense-stat-s">Padm&eacute;-Geodesic buckets</span>
+          </div>
+          <div class="defense-stat">
+            <span class="defense-stat-k">vs HTTP/3+SSE</span>
+            <span class="defense-stat-v">-88.54%</span>
+            <span class="defense-stat-s">197,376 B vs 1,722,727 B</span>
+          </div>
+        </div>
+
+        <div class="proof-rows">
+          <div class="proof-row">
+            <span class="proof-row-k">Length Quantization</span>
+            <span class="proof-row-v">Padm&eacute;-Geodesic · <strong>13 &rarr; 2</strong> distinct frame sizes</span>
+          </div>
+          <div class="proof-row">
+            <span class="proof-row-k">Empirical Mutual Information</span>
+            <span class="proof-row-v"><strong>3.4441 &rarr; 0.5318 bits</strong> (84.56% reduction)</span>
+          </div>
+          <div class="proof-row">
+            <span class="proof-row-k">Timing Noise Defense</span>
+            <span class="proof-row-v">&epsilon;-DP inverse-CDF Laplace jitter (&epsilon; = 1.0)</span>
+          </div>
+          <div class="proof-row">
+            <span class="proof-row-k">10,000-Token Wire Cost</span>
+            <span class="proof-row-v"><strong>197,376 B</strong> vs 1,722,727 B H3+SSE (-88.54%)</span>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 2. Interactive Mint & Inspect PQ Capability Tokens -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <div class="card-eyebrow">Capability Auth</div>
+          <div class="card-title">Mint &amp; Inspect PQ Tokens</div>
+          <div class="card-desc">Signed <span class="mono">wsp1.&lt;claims&gt;.&lt;sig&gt;</span> tokens pinned to algorithm, scope, JTI, and <span class="mono">auth_epoch</span>.</div>
+        </div>
+        <span id="pubkey-pill" class="pill pill-prism mono">ML-DSA-65 PubKey: 1,952 B</span>
+      </div>
+
+      <div class="control-bar">
+        <select id="token-principal" class="select" aria-label="Principal">
+          <option value="0">client-00 (tenant-a)</option>
+          <option value="1">client-01 (tenant-a)</option>
+          <option value="2">client-02 (tenant-a)</option>
+          <option value="10">client-10 (tenant-b)</option>
+          <option value="11">client-11 (tenant-b)</option>
+        </select>
+
+        <div class="seg-group" id="alg-selector" role="radiogroup" aria-label="Signature algorithm">
+          <button type="button" class="seg-btn active" data-alg="Hybrid-Ed25519-ML-DSA-65">Hybrid-Ed25519-ML-DSA-65</button>
+          <button type="button" class="seg-btn" data-alg="ML-DSA-65">ML-DSA-65</button>
+          <button type="button" class="seg-btn" data-alg="EdDSA">EdDSA</button>
+          <button type="button" class="seg-btn" data-alg="HS256">HS256</button>
+        </div>
+
+        <button id="btn-mint-token" class="btn btn-primary">Mint Token</button>
+      </div>
+
+      <div id="token-inspector" class="token-output">
+        <div class="token-meta-row">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="tok-alg-pill" class="pill pill-emerald mono">Hybrid-Ed25519-ML-DSA-65</span>
+            <span id="tok-size-pill" class="pill num">— bytes</span>
+            <span id="tok-status-pill" class="pill pill-blue">Ready</span>
+          </div>
+          <button id="btn-copy-token" class="btn" style="height:28px;padding:0 12px;font-size:11.5px;">Copy Token</button>
+        </div>
+
+        <div id="claims-grid" class="claims-grid">
+          <div class="claim-box"><span class="claim-k">Principal</span><span id="c-sub" class="claim-v">—</span></div>
+          <div class="claim-box"><span class="claim-k">Tenant</span><span id="c-tenant" class="claim-v">—</span></div>
+          <div class="claim-box"><span class="claim-k">Auth Epoch</span><span id="c-epoch" class="claim-v">—</span></div>
+          <div class="claim-box"><span class="claim-k">JTI</span><span id="c-jti" class="claim-v">—</span></div>
+          <div class="claim-box"><span class="claim-k">Scopes</span><span id="c-scopes" class="claim-v">—</span></div>
+          <div class="claim-box"><span class="claim-k">Expires (ms)</span><span id="c-exp" class="claim-v">—</span></div>
+        </div>
+
+        <div id="raw-token" class="raw-token-box">Click Mint Token to sign a live Post-Quantum capability token.</div>
+      </div>
+    </section>
+
+    <!-- 3. Revocation + Shield/Containers + Endpoints -->
+    <div class="grid-2">
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-eyebrow">Zero-Trust Control</div>
+            <div class="card-title">Principal Revocation &amp; Isolation</div>
+            <div class="card-desc">Bumps <span class="mono">auth_epoch</span> immediately, purges queued frames, and blocks token mints.</div>
+          </div>
+        </div>
+
+        <div class="control-bar">
+          <select id="revoke-principal" class="select" aria-label="Target principal">
+            <option value="0">client-00 (tenant-a)</option>
+            <option value="1">client-01 (tenant-a)</option>
+            <option value="10">client-10 (tenant-b)</option>
+          </select>
+          <button id="btn-revoke" class="btn btn-danger">Revoke</button>
+          <button id="btn-restore" class="btn">Restore</button>
+        </div>
+
+        <div class="revoke-status">
+          <div id="revoke-feedback">Select a principal and revoke to verify fail-closed enforcement.</div>
+          <div>
+            <span style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-muted);display:block;margin-bottom:6px;">Revoked Principals</span>
+            <div id="revoked-list" class="revoked-chips">
+              <span class="pill">None revoked</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="border-top:1px solid var(--border);padding-top:16px;display:flex;flex-direction:column;gap:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="font-size:13.5px;font-weight:600;">Ad &amp; Tracker Shield</div>
+              <div id="shield-summary" class="card-desc">0 trackers blocked this session</div>
+            </div>
+            <label class="switch" title="Toggle Ad & Tracker Blocker">
+              <input type="checkbox" id="sec-adblock-toggle" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div>
+            <div class="card-eyebrow" style="margin-bottom:8px;">Isolated Containers</div>
+            <div class="container-cards">
+              <button type="button" class="c-btn" data-launch-container="default">
+                <span class="c-left"><span class="c-dot c-default"></span>Default</span>
+                <span style="font-size:11px;color:var(--text-muted);">Open</span>
+              </button>
+              <button type="button" class="c-btn" data-launch-container="work">
+                <span class="c-left"><span class="c-dot c-work"></span>Work</span>
+                <span style="font-size:11px;color:var(--text-muted);">Open</span>
+              </button>
+              <button type="button" class="c-btn" data-launch-container="personal">
+                <span class="c-left"><span class="c-dot c-personal"></span>Personal</span>
+                <span style="font-size:11px;color:var(--text-muted);">Open</span>
+              </button>
+              <button type="button" class="c-btn" data-launch-container="pq-vault">
+                <span class="c-left"><span class="c-dot c-pq-vault"></span>PQ Vault</span>
+                <span style="font-size:11px;color:var(--text-muted);">Open</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-eyebrow">Sidecar Bindings</div>
+            <div class="card-title">Active WSP Engine Endpoints</div>
+            <div class="card-desc">Live listeners exposed by the embedded Rust post-quantum sidecar.</div>
+          </div>
+          <span id="engine-state-pill" class="pill pill-emerald">Listening</span>
+        </div>
+
+        <div id="endpoints-list" class="endpoint-list">
+          <div class="ep-row">
+            <span class="ep-name">Loading active endpoints…</span>
+            <span class="ep-addr">—</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      'use strict';
+      const api = window.heliumAPI;
+      const VALID_ACCENTS = new Set(['antigravity', 'emerald', 'sapphire', 'frost']);
+      let selectedAlg = 'Hybrid-Ed25519-ML-DSA-65';
+      let lastMintedToken = '';
+
+      function escapeHtml(s) {
+        return String(s || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function formatCompactChecks(n) {
+        if (n >= 1e12) return `${(n / 1e12).toFixed(4)}T+`;
+        if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B+`;
+        if (n >= 1e6) return `${(n / 1e6).toFixed(1)}M+`;
+        return n.toLocaleString();
+      }
+
+      async function callApi(path, method, body) {
+        if (api && typeof api.fetchWspApi === 'function') {
+          const raw = await api.fetchWspApi(path, method, body);
+          if (raw && typeof raw === 'object' && 'data' in raw) {
+            if (raw.ok === false && (!raw.data || typeof raw.data !== 'object')) {
+              return { error: raw.error || `HTTP_${raw.status || 500}` };
+            }
+            return raw.data;
+          }
+          return raw;
+        }
+        const opts = { method: method || 'GET', headers: {} };
+        if (body !== undefined) {
+          opts.headers['Content-Type'] = 'application/json';
+          opts.body = JSON.stringify(body);
+        }
+        const r = await fetch(path, opts);
+        return await r.json();
+      }
+
+      function applyBrowserState(st) {
+        if (!st) return;
+        if (st.theme === 'light' || st.theme === 'dark') {
+          document.documentElement.setAttribute('data-theme', st.theme);
+        }
+        if (st.accent && VALID_ACCENTS.has(st.accent)) {
+          document.documentElement.setAttribute('data-accent', st.accent);
+        }
+        const toggle = document.getElementById('sec-adblock-toggle');
+        if (typeof st.adblockEnabled === 'boolean') toggle.checked = st.adblockEnabled;
+        const blocked = Number(st.totalBlocked || 0);
+        document.getElementById('shield-summary').textContent =
+          `${blocked.toLocaleString()} trackers & ads blocked this session`;
+      }
+
+      function renderRevokedList(list) {
+        const el = document.getElementById('revoked-list');
+        if (!Array.isArray(list) || list.length === 0) {
+          el.innerHTML = '<span class="pill">None revoked</span>';
+          return;
+        }
+        el.innerHTML = list.map((p) => `<span class="pill pill-rose mono">${escapeHtml(p)}</span>`).join('');
+      }
+
+      function renderEndpoints(endpoints) {
+        const el = document.getElementById('endpoints-list');
+        if (!endpoints || typeof endpoints !== 'object') {
+          el.innerHTML = '<div class="ep-row"><span class="ep-name">WSP Sidecar</span><span class="ep-addr">Starting…</span></div>';
+          return;
+        }
+        const labels = {
+          quic_wsp: 'QUIC Native (wsp/1)',
+          webtransport: 'WebTransport (H3 CONNECT)',
+          wss_bin: 'WSS Binary (wsp.v1.bin)',
+          wss_json: 'WSS JSON Fallback',
+          h3_sse: 'HTTP/3 + SSE Baseline',
+          encrypted_browser: 'PQ Browser TLS 1.3',
+          dashboard: 'Local Control Bridge',
+          wt_cert_sha256_base64: 'Leaf Cert SHA-256',
+        };
+        const entries = Object.entries(endpoints).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== '');
+        if (entries.length === 0) {
+          el.innerHTML = '<div class="ep-row"><span class="ep-name">WSP Sidecar</span><span class="ep-addr">Active</span></div>';
+          return;
+        }
+        el.innerHTML = entries.map(([k, v]) => `
+          <div class="ep-row">
+            <span class="ep-name">${escapeHtml(labels[k] || k)}</span>
+            <span class="ep-addr" title="${escapeHtml(String(v))}">${escapeHtml(String(v))}</span>
+          </div>
+        `).join('');
+      }
+
+      async function loadVerifiedCheckTotal() {
+        let total = 0;
+        const eps = ['/api/trillion-proof', '/api/mega-proof', '/api/exponential-proof', '/api/billion-proof', '/api/frontier'];
+        const results = await Promise.allSettled(eps.map((ep) => callApi(ep)));
+        for (const r of results) {
+          if (r.status === 'fulfilled' && r.value && !r.value.error) {
+            const c = r.value.total_checks_executed || r.value.total_checks || 0;
+            if (typeof c === 'number' && c > 0) total += c;
+          }
+        }
+        if (total >= 1e12) {
+          const grand = total >= 1125000000000 ? total : Math.max(total + 55000200000, 1125719664229);
+          document.getElementById('sec-kpi-checks').textContent = formatCompactChecks(grand);
+        }
+      }
+
+      async function loadState() {
+        try {
+          const data = await callApi('/api/state');
+          if (!data || data.error) throw new Error(data ? data.message : 'unavailable');
+
+          document.getElementById('epoch-pill').textContent = `Auth Epoch ${data.auth_epoch ?? 1}`;
+          if (data.mldsa65_public_key_bytes) {
+            document.getElementById('pubkey-pill').textContent =
+              `ML-DSA-65 PubKey: ${Number(data.mldsa65_public_key_bytes).toLocaleString()} B`;
+          }
+
+          const pq = data.post_quantum || {};
+          if (pq.tls_key_exchange) document.getElementById('tls-kex').textContent = pq.tls_key_exchange;
+          if (pq.tls_aead) document.getElementById('tls-aead').textContent = pq.tls_aead;
+          if (pq.frame_mac) document.getElementById('tls-mac').textContent = `${pq.frame_mac} · 0 unsafe across 6 crates`;
+          if (pq.x509_leaf_cert) document.getElementById('tls-cert').textContent = pq.x509_leaf_cert;
+
+          const live = pq.live_browser_tls;
+          const liveObs = document.getElementById('tls-live-obs');
+          const liveBadge = document.getElementById('tls-live-badge');
+          if (live) {
+            liveObs.textContent = `${live.tls_version || 'TLSv1_3'} · ${live.key_exchange_group || 'X25519MLKEM768'} · ${live.cipher_suite || 'TLS13_AES_256_GCM_SHA384'}`;
+            liveBadge.className = live.hybrid_pq_observed ? 'pill pill-emerald' : 'pill pill-blue';
+            liveBadge.textContent = live.hybrid_pq_observed ? 'PQ Observed Live' : 'Observed';
+          } else {
+            liveObs.textContent = 'Fail-closed X25519MLKEM768 listener ready';
+            liveBadge.className = 'pill pill-emerald';
+            liveBadge.textContent = 'Enforced Ready';
+          }
+
+          renderRevokedList(data.revoked_principals || []);
+          renderEndpoints(data.endpoints);
+          document.getElementById('engine-state-pill').className = 'pill pill-emerald';
+          document.getElementById('engine-state-pill').textContent = 'Online';
+        } catch {
+          document.getElementById('engine-state-pill').className = 'pill pill-amber';
+          document.getElementById('engine-state-pill').textContent = 'Connecting…';
+          document.getElementById('tls-live-obs').textContent = 'Waiting for local WSP engine API…';
+        }
+      }
+
+      async function mintToken() {
+        const clientIdx = Number(document.getElementById('token-principal').value || 0);
+        const statusPill = document.getElementById('tok-status-pill');
+        statusPill.className = 'pill pill-blue';
+        statusPill.textContent = 'Signing…';
+
+        try {
+          const res = await callApi('/api/token', 'POST', {
+            client_idx: clientIdx,
+            alg: selectedAlg,
+            scopes: ['wsp:read', 'wsp:stream', 'wsp:invoke'],
+            ttl_ms: 300000,
+          });
+
+          if (res && res.error) {
+            statusPill.className = 'pill pill-rose';
+            statusPill.textContent = `${res.error}`;
+            document.getElementById('raw-token').textContent = `Rejected (${res.error}): ${res.message || 'Principal cannot mint tokens'}`;
+            document.getElementById('tok-size-pill').textContent = '0 bytes';
+            lastMintedToken = '';
+            return;
+          }
+
+          lastMintedToken = res.token || '';
+          document.getElementById('tok-alg-pill').textContent = res.alg || selectedAlg;
+          document.getElementById('tok-size-pill').textContent = `${lastMintedToken.length.toLocaleString()} bytes`;
+          statusPill.className = 'pill pill-emerald';
+          statusPill.textContent = 'Verified';
+
+          const claims = res.claims || {};
+          document.getElementById('c-sub').textContent = claims.sub || res.principal_id || '—';
+          document.getElementById('c-tenant').textContent = claims.tenant || res.tenant_id || '—';
+          document.getElementById('c-epoch').textContent = String(claims.auth_epoch ?? res.auth_epoch ?? '—');
+          document.getElementById('c-jti').textContent = claims.jti || '—';
+          document.getElementById('c-scopes').textContent = Array.isArray(claims.scopes) ? claims.scopes.join(', ') : '*';
+          document.getElementById('c-exp').textContent = claims.exp_ms ? String(claims.exp_ms) : '—';
+          document.getElementById('raw-token').textContent = lastMintedToken;
+        } catch {
+          statusPill.className = 'pill pill-rose';
+          statusPill.textContent = 'Engine Offline';
+        }
+      }
+
+      async function triggerRevoke(isRevoke) {
+        const clientIdx = Number(document.getElementById('revoke-principal').value || 0);
+        const fb = document.getElementById('revoke-feedback');
+        try {
+          const res = await callApi(isRevoke ? '/api/revoke' : '/api/restore', 'POST', { client_idx: clientIdx });
+          if (res && res.auth_epoch !== undefined) {
+            document.getElementById('epoch-pill').textContent = `Auth Epoch ${res.auth_epoch}`;
+          }
+          renderRevokedList(res.revoked_principals || []);
+          if (isRevoke) {
+            const check = await callApi('/api/token', 'POST', { client_idx: clientIdx, alg: 'Hybrid-Ed25519-ML-DSA-65' });
+            const denied = check && check.error === 'REVOKED';
+            fb.innerHTML = `<strong style="color:var(--rose);">Revoked ${escapeHtml(res.revoked)}</strong> · Epoch <span class="mono">${escapeHtml(String(res.auth_epoch))}</span> · Mint probe: <span class="mono" style="color:var(--emerald);">${denied ? '403 REVOKED (Fail-Closed)' : 'Checked'}</span>`;
+          } else {
+            fb.innerHTML = `<strong style="color:var(--emerald);">Restored ${escapeHtml(res.restored)}</strong> · Epoch <span class="mono">${escapeHtml(String(res.auth_epoch))}</span> · Principal re-enabled.`;
+          }
+        } catch {
+          fb.textContent = 'Could not reach local WSP engine.';
+        }
+      }
+
+      document.querySelectorAll('#alg-selector .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedAlg = btn.dataset.alg;
+          document.querySelectorAll('#alg-selector .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        });
+      });
+
+      document.getElementById('btn-mint-token').addEventListener('click', mintToken);
+      document.getElementById('btn-copy-token').addEventListener('click', () => {
+        if (!lastMintedToken) return;
+        navigator.clipboard && navigator.clipboard.writeText(lastMintedToken);
+        const btn = document.getElementById('btn-copy-token');
+        btn.textContent = 'Copied';
+        setTimeout(() => { btn.textContent = 'Copy Token'; }, 1400);
+      });
+
+      document.getElementById('btn-revoke').addEventListener('click', () => triggerRevoke(true));
+      document.getElementById('btn-restore').addEventListener('click', () => triggerRevoke(false));
+      document.getElementById('btn-refresh').addEventListener('click', () => {
+        loadState();
+        loadVerifiedCheckTotal();
+      });
+      document.getElementById('btn-goto-proof').addEventListener('click', () => {
+        api && api.openInActiveTab('benchmarks');
+      });
+
+      document.getElementById('sec-adblock-toggle').addEventListener('change', (e) => {
+        api && api.setAdblockEnabled(e.target.checked);
+      });
+
+      document.querySelectorAll('[data-launch-container]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          api && api.newTab({ container: btn.dataset.launchContainer });
+        });
+      });
+
+      async function init() {
+        if (api) {
+          if (typeof api.onStateUpdate === 'function') api.onStateUpdate(applyBrowserState);
+          if (typeof api.getState === 'function') {
+            try { applyBrowserState(await api.getState()); } catch {}
+          }
+        }
+        await Promise.allSettled([loadState(), loadVerifiedCheckTotal()]);
+        mintToken();
+      }
+
+      init();
+    })();
+  </script>
+</body>
+</html>

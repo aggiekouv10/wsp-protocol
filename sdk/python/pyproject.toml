@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wsp-protocol"
+version = "1.0.0"
+description = "Zero-dependency Python 3 ctypes SDK for the WSP (wsp/1) native C-ABI and Post-Quantum QUIC client"
+readme = "../README.md"
+license = { text = "MIT OR Apache-2.0" }
+requires-python = ">=3.9"
+authors = [
+    { name = "WSP Protocol Contributors" }
+]
+keywords = [
+    "wsp",
+    "quic",
+    "post-quantum",
+    "ml-kem",
+    "ml-dsa",
+    "realtime",
+    "wire-protocol",
+    "ffi",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Internet",
+    "Topic :: Security :: Cryptography",
+    "Topic :: System :: Networking",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/wsp-protocol/wsp"
+Documentation = "https://github.com/wsp-protocol/wsp/tree/main/sdk"
+Repository = "https://github.com/wsp-protocol/wsp"
+
+[tool.setuptools]
+py-modules = ["wsp_sdk"]

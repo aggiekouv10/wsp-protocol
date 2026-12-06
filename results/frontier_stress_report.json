@@ -1,0 +1,107 @@
+{
+  "cross_tenant_leaks": 0,
+  "fuzz_suites": [
+    {
+      "elapsed_ms": 8.2,
+      "iterations": 300000,
+      "malformed_rejected": 56801,
+      "name": "ULEB128 + ZigZag Canonical Varint Fuzzer",
+      "status": "PASS"
+    },
+    {
+      "elapsed_ms": 38.8,
+      "iterations": 300000,
+      "malformed_rejected": 231874,
+      "name": "WireFrameV1 Binary Envelope + 2GiB Length-Bomb + GREASE Fuzzer",
+      "status": "PASS",
+      "valid_accepted": 68126
+    },
+    {
+      "bombs_blocked": 2000,
+      "corrupt_rejected": 179204,
+      "elapsed_ms": 1059.0,
+      "iterations": 200000,
+      "name": "RFC 1951 Deflate-Raw Fuzzer + 2,000 Decompression-Bomb Attacks",
+      "status": "PASS"
+    },
+    {
+      "elapsed_ms": 13.3,
+      "forgeries_accepted": 0,
+      "iterations": 100000,
+      "name": "HKDF-SHA256 + 16B HMAC Frame MAC Forgery / Reflection / Downgrade Fuzzer",
+      "status": "PASS"
+    },
+    {
+      "elapsed_ms": 10.1,
+      "iterations": 100000,
+      "name": "All 19 Binary MsgType Domain Decoders Fuzzer",
+      "status": "PASS"
+    },
+    {
+      "elapsed_ms": 442.0,
+      "forgeries_accepted": 0,
+      "iterations": 50000,
+      "name": "Capability Token (HS256 + EdDSA) Tamper & JTI Replay Attack Suite",
+      "status": "PASS"
+    },
+    {
+      "cross_tenant_leaks": 0,
+      "elapsed_ms": 90.2,
+      "iterations": 1000,
+      "name": "Live 20-Client Multi-Tenant Chaos (QUIC wsp/1 + WSS-bin + Dedup + AI + Revocation)",
+      "status": "PASS"
+    }
+  ],
+  "panics_observed": 0,
+  "saturated_single_conn_contention": {
+    "bulk_payload_bytes": 65536,
+    "bulk_payload_type": "incompressible_random_bytes",
+    "fifo_no_iso_ms": {
+      "p50": 104.95,
+      "p95": 157.38,
+      "p99": 157.38
+    },
+    "link_cap_mbps": 10.0,
+    "opt_c_priority_4k_chunk_ms": {
+      "p50": 1.65,
+      "p95": 3.19,
+      "p99": 3.32
+    },
+    "p95_hol_reduction_factor": 49.4,
+    "probes": 200
+  },
+  "security_forgeries_accepted": 0,
+  "seed": 17297704936609813303,
+  "throughput_microbenchmarks": {
+    "codec_cpu_speedup_vs_json": 3.82,
+    "deflate_stream_rfc1951": {
+      "compression_ratio_pct": 96.5,
+      "input_mb_per_sec": 120.3,
+      "ops": 25000,
+      "ops_per_sec": 395314.0
+    },
+    "frame_hmac_sha256_sign_verify": {
+      "ns_per_op": 284.7,
+      "ops": 100000,
+      "ops_per_sec": 3512186.0
+    },
+    "legacy_json_quote": {
+      "avg_bytes": 173.0,
+      "ns_per_op": 331.9,
+      "ops": 200000,
+      "ops_per_sec": 3012688.0
+    },
+    "per_quote_byte_reduction_pct": 94.8,
+    "token_eddsa_mint_verify_ops_sec": 12079.0,
+    "token_hs256_mint_verify_ops_sec": 423123.0,
+    "wsp1_binary_delta_quote": {
+      "avg_bytes": 9.0,
+      "ns_per_op": 86.8,
+      "ops": 200000,
+      "ops_per_sec": 11514900.0
+    }
+  },
+  "timestamp_utc_ms": 1796459752394,
+  "total_checks_executed": 1585800,
+  "total_wall_secs": 2.26
+}

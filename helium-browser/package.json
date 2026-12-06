@@ -1,0 +1,22 @@
+{
+  "name": "wsp-browser",
+  "productName": "WSP",
+  "version": "1.0.0",
+  "license": "MIT OR Apache-2.0",
+  "description": "WSP OS Browser — Minimalist Chromium desktop browser with native Post-Quantum WSP/1 protocol acceleration, built-in ad/tracker blocking, local !bangs, container isolation, and full HTTPS backwards compatibility.",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test-browser.mjs",
+    "minify:ui": "node scripts/minify-ui.mjs",
+    "package:win": "electron-packager . WSP --platform=win32 --arch=x64 --out=release-v4 --overwrite --prune=true --ignore=\"^/(dist|release|release-v2|release-v3|release-v4|ui-min)\" --icon=ui/assets/wsp.ico --extra-resource=../target/release/wsp.exe --extra-resource=../target/release/wsp.dll --extra-resource=../results/r1_paired/benchmark_report.json --extra-resource=../results/frontier_stress_report.json --extra-resource=../results/billion_scale_proof.json --extra-resource=../results/exponential_proof.json --extra-resource=../results/mega_verification_report.json --extra-resource=../results/wsp_transport_vs_quic.json --extra-resource=../results/trillion_scale_report.json --extra-resource=../results/frontier_breakthroughs_report.json --extra-resource=../results/hyper_frontier_report.json --extra-resource=../results/mass_adoption_report.json",
+    "package:mac": "electron-packager . WSP --platform=darwin --arch=arm64 --out=release-v3 --overwrite --prune=true --ignore=\"^/(dist|release|release-v2|release-v3|ui-min)\" --icon=ui/assets/wsp-logo.png --extra-resource=../target/release/wsp --extra-resource=../target/release/libwsp.dylib --extra-resource=../results/r1_paired/benchmark_report.json --extra-resource=../results/frontier_stress_report.json --extra-resource=../results/billion_scale_proof.json --extra-resource=../results/exponential_proof.json --extra-resource=../results/mega_verification_report.json --extra-resource=../results/wsp_transport_vs_quic.json --extra-resource=../results/trillion_scale_report.json --extra-resource=../results/frontier_breakthroughs_report.json --extra-resource=../results/hyper_frontier_report.json --extra-resource=../results/mass_adoption_report.json",
+    "package:mac:x64": "electron-packager . WSP --platform=darwin --arch=x64 --out=release-v3 --overwrite --prune=true --ignore=\"^/(dist|release|release-v2|release-v3|ui-min)\" --icon=ui/assets/wsp-logo.png --extra-resource=../target/release/wsp --extra-resource=../target/release/libwsp.dylib --extra-resource=../results/r1_paired/benchmark_report.json --extra-resource=../results/frontier_stress_report.json --extra-resource=../results/billion_scale_proof.json --extra-resource=../results/exponential_proof.json --extra-resource=../results/mega_verification_report.json --extra-resource=../results/wsp_transport_vs_quic.json --extra-resource=../results/trillion_scale_report.json --extra-resource=../results/frontier_breakthroughs_report.json --extra-resource=../results/hyper_frontier_report.json --extra-resource=../results/mass_adoption_report.json",
+    "package:linux": "electron-packager . WSP --platform=linux --arch=x64 --out=release-v3 --overwrite --prune=true --ignore=\"^/(dist|release|release-v2|release-v3|ui-min)\" --icon=ui/assets/wsp-logo.png --extra-resource=../target/release/wsp --extra-resource=../target/release/libwsp.so --extra-resource=../results/r1_paired/benchmark_report.json --extra-resource=../results/frontier_stress_report.json --extra-resource=../results/billion_scale_proof.json --extra-resource=../results/exponential_proof.json --extra-resource=../results/mega_verification_report.json --extra-resource=../results/wsp_transport_vs_quic.json --extra-resource=../results/trillion_scale_report.json --extra-resource=../results/frontier_breakthroughs_report.json --extra-resource=../results/hyper_frontier_report.json --extra-resource=../results/mass_adoption_report.json"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@electron/packager": "^19.0.5",
+    "electron": "^45.6.1"
+  }
+}

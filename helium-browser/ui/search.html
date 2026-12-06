@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="antigravity">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WSP Search</title>
+  <link rel="stylesheet" href="./search.css" />
+</head>
+<body class="state-landing">
+  <div class="ambient-prism-bg" aria-hidden="true"></div>
+
+  <!-- ================= LANDING STATE ================= -->
+  <div id="landing-view" class="landing-view">
+    <main class="landing-main">
+      <div class="landing-brand">
+        <div class="brand-logo-frame brand-logo-frame-lg">
+          <img src="./assets/wsp-logo.png" alt="WSP" class="brand-logo-lg" />
+        </div>
+        <h1 class="brand-wordmark">WSP Search</h1>
+      </div>
+
+      <form id="landing-form" class="search-form landing-search-form" autocomplete="off" role="search">
+        <div class="search-box-wrap" data-autocomplete-wrap="landing">
+          <div class="search-pill">
+            <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.65" />
+              <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+            </svg>
+            <input
+              id="landing-input"
+              class="search-input"
+              type="text"
+              placeholder="Search the web, !bangs, math, or local WSP index..."
+              aria-label="Search WSP"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="landing-suggest"
+              spellcheck="false"
+              autofocus
+            />
+            <button type="button" id="landing-clear" class="clear-btn" aria-label="Clear search" hidden>
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <ul id="landing-suggest" class="suggest-list" role="listbox" hidden></ul>
+        </div>
+      </form>
+
+      <nav class="landing-cats" aria-label="Search categories">
+        <button type="button" class="landing-cat-link is-active" data-cat="all">All</button>
+        <button type="button" class="landing-cat-link" data-cat="images">Images</button>
+        <button type="button" class="landing-cat-link" data-cat="news">News</button>
+        <button type="button" class="landing-cat-link" data-cat="code">Code</button>
+        <button type="button" class="landing-cat-link" data-cat="wsp">WSP Index</button>
+      </nav>
+    </main>
+
+    <footer class="landing-footer" aria-label="Search engine status">
+      <span class="footer-dot-live" aria-hidden="true"></span>
+      <span id="landing-index-count" class="num">0 pages indexed locally</span>
+      <span class="dot" aria-hidden="true">&middot;</span>
+      <span>Zero tracking</span>
+    </footer>
+  </div>
+
+  <!-- ================= SERP STATE ================= -->
+  <div id="serp-view" class="serp-view" hidden>
+    <header class="serp-header">
+      <div class="serp-header-inner">
+        <div class="serp-top-row">
+          <button type="button" id="brand-home-btn" class="serp-brand" title="Back to WSP Search">
+            <span class="brand-logo-frame brand-logo-frame-sm">
+              <img src="./assets/wsp-logo.png" alt="WSP Search" class="brand-logo-sm" />
+            </span>
+            <span class="serp-wordmark">WSP</span>
+          </button>
+
+          <form id="serp-form" class="search-form serp-search-form" autocomplete="off" role="search">
+            <div class="search-box-wrap" data-autocomplete-wrap="serp">
+              <div class="search-pill search-pill-compact">
+                <svg class="search-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <circle cx="9" cy="9" r="5.75" stroke="currentColor" stroke-width="1.65" />
+                  <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+                </svg>
+                <input
+                  id="serp-input"
+                  class="search-input"
+                  type="text"
+                  placeholder="Search WSP..."
+                  aria-label="Search WSP"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="serp-suggest"
+                  spellcheck="false"
+                />
+                <button type="button" id="serp-clear" class="clear-btn" aria-label="Clear search" hidden>
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M4.5 4.5L11.5 11.5M11.5 4.5L4.5 11.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  </svg>
+                </button>
+              </div>
+              <ul id="serp-suggest" class="suggest-list" role="listbox" hidden></ul>
+            </div>
+          </form>
+        </div>
+
+        <nav class="serp-tabs" role="tablist" aria-label="Search categories">
+          <button type="button" class="serp-tab is-active" role="tab" aria-selected="true" data-cat="all">All</button>
+          <button type="button" class="serp-tab" role="tab" aria-selected="false" data-cat="images">Images</button>
+          <button type="button" class="serp-tab" role="tab" aria-selected="false" data-cat="news">News</button>
+          <button type="button" class="serp-tab" role="tab" aria-selected="false" data-cat="code">Code</button>
+          <button type="button" class="serp-tab" role="tab" aria-selected="false" data-cat="wsp">WSP Index</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="serp-main">
+      <div id="status-line" class="status-line" aria-live="polite"></div>
+
+      <!-- Standard 2-column SERP layout (All, News, Code, WSP Index) -->
+      <div id="serp-columns" class="serp-columns">
+        <section class="serp-primary" aria-label="Search results">
+          <div id="instant-answer-slot" hidden></div>
+          <div id="results-list" class="results-list"></div>
+        </section>
+
+        <aside id="serp-rail" class="serp-rail" aria-label="Context panel" hidden>
+          <!-- Wikipedia Knowledge Panel -->
+          <div id="knowledge-panel-slot" hidden></div>
+
+          <!-- Private WSP Indexer Panel (shown on WSP Index tab) -->
+          <div id="indexer-panel" class="rail-card" hidden>
+            <div class="rail-card-header">
+              <h2 class="rail-title">Private WSP Index</h2>
+              <span class="pill pill-wsp">Local BM25</span>
+            </div>
+            <p class="rail-desc">
+              Crawl and index any public webpage into your private, zero-telemetry on-device BM25 search index.
+            </p>
+
+            <form id="crawl-form" class="crawl-form" autocomplete="off">
+              <input
+                id="crawl-url-input"
+                type="text"
+                class="crawl-input"
+                placeholder="https://example.com/docs"
+                aria-label="URL to crawl and index"
+                spellcheck="false"
+              />
+              <button type="submit" id="crawl-submit-btn" class="btn-primary">Crawl &amp; Index</button>
+            </form>
+            <div id="crawl-feedback" class="crawl-feedback" aria-live="polite" hidden></div>
+
+            <div class="index-stats-grid">
+              <div class="stat-box">
+                <span class="stat-label">Total Docs</span>
+                <span id="stat-total-docs" class="stat-value num">0</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">WSP Native</span>
+                <span id="stat-wsp-docs" class="stat-value num">0</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">User Indexed</span>
+                <span id="stat-user-docs" class="stat-value num">0</span>
+              </div>
+            </div>
+
+            <div class="rail-actions">
+              <button type="button" id="clear-index-btn" class="btn-danger-ghost">Clear User Index</button>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Images Gallery Grid (shown on Images tab) -->
+      <section id="images-section" class="images-section" aria-label="Image results" hidden>
+        <div id="images-grid" class="images-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./search.js"></script>
+  <script>
+    (() => {
+      'use strict';
+      const api = window.heliumAPI;
+      const VALID_ACCENTS = new Set(['antigravity', 'emerald', 'sapphire', 'frost']);
+      function syncAppearance(st) {
+        if (!st || typeof st !== 'object') return;
+        if (st.theme === 'light' || st.theme === 'dark') {
+          document.documentElement.setAttribute('data-theme', st.theme);
+        }
+        if (st.accent && VALID_ACCENTS.has(st.accent)) {
+          document.documentElement.setAttribute('data-accent', st.accent);
+        }
+      }
+      if (api) {
+        if (typeof api.onStateUpdate === 'function') api.onStateUpdate(syncAppearance);
+        if (typeof api.getState === 'function') {
+          api.getState().then(syncAppearance).catch(() => {});
+        }
+      }
+    })();
+  </script>
+</body>
+</html>

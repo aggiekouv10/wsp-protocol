@@ -1,0 +1,130 @@
+{
+  "anti_dce_checksum_hex": "0xec7f541e2903eb7f",
+  "cpu_cores_used": 32,
+  "cross_tenant_leaks": 0,
+  "effective_checks_per_sec": 202699249.60574278,
+  "forgeries_accepted": 0,
+  "generated_at_ms": 1796459686875,
+  "honest_disclosures": [
+    "X.509 leaf certificate authentication uses classical ECDSA-P256 for WebPKI and Chromium WebTransport compatibility; post-quantum X.509 PKI is tracked separately while TLS 1.3 key exchange strictly enforces fail-closed RFC 10024 X25519MLKEM768 + 256-bit AEAD and capability tokens enforce NIST FIPS 204 ML-DSA-65 / Hybrid-Ed25519-ML-DSA-65.",
+    "Suite 6 live network race executes over localhost loopback (127.0.0.1) against a persistent keep-alive TLS 1.3 HTTP/1.1+JSON server; loopback isolates kernel socket, TLS/QUIC encryption, and protocol framing without WAN propagation RTT, packet loss, or cellular jitter (where QUIC multiplexing and wire-byte savings compound further).",
+    "Suite 3 runs 60,000,000 full WSP/1 binary+ZigZag delta encode+decode roundtrips and 3,000,000 identical serde_json roundtrips across all hardware threads, computing apples-to-apples ops/sec and CPU speedup from each cohort's exact independent wall clock.",
+    "Suite 5 runs independent per-core AuthManager shards so 32-core FIPS 204 ML-DSA-65 and Hybrid-Ed25519-ML-DSA-65 throughput reflects true cryptographic verification capacity without single-mutex JTI cache serialization.",
+    "All 1,000,000,000+ checks execute genuinely in release mode with std::hint::black_box and live asserted checksum accumulators to prevent compiler dead-code elimination."
+  ],
+  "panics_observed": 0,
+  "proof_version": "wsp1-billion-scale-v1",
+  "suites": [
+    {
+      "checks": 620000000,
+      "detail": "620000000 total checks across 32 cores (600624992 canonical roundtrips + 19375008 adversarial truncated/overlong/overflow rejections, 0 invalid acceptances, checksum=0xbefb571f989487c4)",
+      "elapsed_ms": 504.6249,
+      "name": "Suite 1: Varint (ULEB128) + ZigZag Roundtrip & Adversarial Boundary Checks",
+      "status": "PASS",
+      "throughput_per_sec": 1228635368.5678213
+    },
+    {
+      "checks": 320000000,
+      "detail": "320000000 total frame parses across 32 cores (280000000 valid mutated headers across all 19 MsgTypes + 40000000 fail-closed adversarial rejections covering bad magic/version/flags/Auth-compression/length-bombs/truncation/overlong-varints, 0 invalid acceptances, checksum=0x52840301b7c20093)",
+      "elapsed_ms": 804.9679,
+      "name": "Suite 2: WireFrameV1 Header Validation & Adversarial Fuzz Boundary Checks",
+      "status": "PASS",
+      "throughput_per_sec": 397531379.8227234
+    },
+    {
+      "checks": 63000000,
+      "detail": "WSP/1: 60000000 roundtrips @ 119549918 ops/s (9.0 B/msg) vs JSON: 3000000 roundtrips @ 28426130 ops/s (170.8 B/msg) -> 4.21x CPU speedup, -94.73% wire bytes",
+      "elapsed_ms": 607.4191,
+      "name": "Suite 3: WSP/1 Binary+Delta vs Legacy HTTPS/JSON State Codec Race",
+      "status": "PASS",
+      "throughput_per_sec": 103717515.63294601
+    },
+    {
+      "checks": 10000000,
+      "detail": "DeflateFrame: 40000 ops (3.70x ratio, 190.2 MB/s, 1280 bombs blocked) | DeflateStream: 360000 ops (52.69x ratio, 1070.8 MB/s) | HKDF+HMAC-SHA256 MAC: 9600000 ops (67284186 ops/s, 1200000 forgery/reflection/strip attacks rejected, 0 accepted)",
+      "elapsed_ms": 1120.1716,
+      "name": "Suite 4: Pure-Rust RFC 1951 Deflate + HKDF/HMAC-SHA256 Frame Integrity & Anti-Forgery",
+      "status": "PASS",
+      "throughput_per_sec": 8927203.65344024
+    },
+    {
+      "checks": 64004,
+      "detail": "ML-DSA-65 (32 cores): 22698 mint+verify/s (1409.8 us/op) | Hybrid-Ed25519-ML-DSA-65: 22662 mint+verify/s (1412.1 us/op) | 32000 adversarial PQ tamper/replay/pinning/revocation attacks rejected (0 accepted) | Observed X25519MLKEM768 + TLS13_AES_256_GCM_SHA384 (classical X25519 rejected fail-closed on TLS 1.3 & QUIC)",
+      "elapsed_ms": 1739.5665999999999,
+      "name": "Suite 5: Multi-Core Post-Quantum Crypto Stress (FIPS 204 ML-DSA-65 + Hybrid + X25519MLKEM768)",
+      "status": "PASS",
+      "throughput_per_sec": 36793.07248138703
+    },
+    {
+      "checks": 2400,
+      "detail": "WSP/1 QUIC: 97767 wire bytes @ 17449 ops/s (action p95=0.383 ms, quote p95=0.319 ms) vs Legacy HTTPS/1.1+JSON: 540547 wire bytes @ 8330 ops/s (action p95=0.228 ms, quote p95=0.132 ms) -> -81.91% live wire bytes, 2.09x live throughput",
+      "elapsed_ms": 220.00320000000002,
+      "name": "Suite 6: Live Loopback Race — WSP/1 QUIC (X25519MLKEM768) vs Legacy HTTPS/1.1+JSON",
+      "status": "PASS",
+      "throughput_per_sec": 10908.932233712963
+    }
+  ],
+  "total_checks_executed": 1013066404,
+  "total_wall_secs": 4.9978794,
+  "wsp_vs_https": {
+    "cpu_speedup_factor": 4.205634626757185,
+    "deflate_frame_mb_sec": 190.21850281692534,
+    "deflate_frame_ratio": 3.7017543859649122,
+    "deflate_stream_mb_sec": 1070.827521254885,
+    "deflate_stream_ratio": 52.687295613615404,
+    "hybrid_pq_32core_ops_sec": 22661.518913799406,
+    "hybrid_pq_per_op_us": 1412.0854000000002,
+    "json_avg_bytes": 170.828256,
+    "json_ops_per_sec": 28426130.43614212,
+    "live_quic_vs_https": {
+      "legacy_https11_json": {
+        "action_p50_ms": 0.18450000000000003,
+        "action_p95_ms": 0.2275,
+        "action_p99_ms": 0.2583,
+        "alpn": "http/1.1",
+        "cipher_suite": "TLS13_AES_256_GCM_SHA384",
+        "connection_mode": "persistent keep-alive TLS 1.3",
+        "elapsed_ms": 144.053,
+        "key_exchange": "X25519MLKEM768",
+        "quote_p50_ms": 0.10289999999999999,
+        "quote_p95_ms": 0.13190000000000002,
+        "quote_p99_ms": 0.1633,
+        "tcp_rx_bytes": 395567,
+        "tcp_tx_bytes": 144980,
+        "throughput_ops_sec": 8330.267332162468,
+        "total_wire_bytes": 540547
+      },
+      "throughput_speedup_factor": 2.094618665200973,
+      "wire_reduction_pct": 81.91332113581242,
+      "workload": {
+        "live_durable_actions": 200,
+        "live_quote_updates": 1000,
+        "total_ops_per_protocol": 1200
+      },
+      "wsp1_quic": {
+        "action_p50_ms": 0.2779,
+        "action_p95_ms": 0.3826,
+        "action_p99_ms": 0.428,
+        "alpn": "wsp/1",
+        "auth_token_alg": "Hybrid-Ed25519-ML-DSA-65",
+        "elapsed_ms": 68.77289999999999,
+        "key_exchange": "X25519MLKEM768",
+        "quote_p50_ms": 0.1669,
+        "quote_p95_ms": 0.319,
+        "quote_p99_ms": 0.3744,
+        "throughput_ops_sec": 17448.73344006142,
+        "total_wire_bytes": 97767,
+        "udp_rx_bytes": 64183,
+        "udp_tx_bytes": 33584
+      }
+    },
+    "mldsa65_32core_ops_sec": 22697.743092473866,
+    "mldsa65_per_op_us": 1409.8318000000002,
+    "pq_aead": "TLS13_AES_256_GCM_SHA384",
+    "pq_key_exchange": "X25519MLKEM768",
+    "pq_token_alg": "Hybrid-Ed25519-ML-DSA-65 + ML-DSA-65 (FIPS 204)",
+    "wire_reduction_pct": 94.73155073362103,
+    "wsp1_avg_bytes": 9.0,
+    "wsp1_ops_per_sec": 119549918.46695562
+  }
+}

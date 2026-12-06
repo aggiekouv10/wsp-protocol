@@ -1,0 +1,343 @@
+name: WSP Cross-Platform CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  rust-and-c-abi:
+    name: Rust Crates & 24-Symbol C-ABI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            lib_name: libwsp.so
+            artifact_suffix: linux-x64
+            extra_lib_glob: target/release/libwsp.so
+          - os: macos-latest
+            lib_name: libwsp.dylib
+            artifact_suffix: macos-arm64
+            extra_lib_glob: target/release/libwsp.dylib
+          - os: windows-latest
+            lib_name: wsp.dll
+            artifact_suffix: windows-x64
+            extra_lib_glob: |
+              target/release/wsp.dll
+              target/release/wsp.dll.lib
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - name: Cache Cargo registry and target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Clippy (-D warnings) across all 6 standalone crates
+        shell: bash
+        run: |
+          cargo clippy \
+            -p wsp-varint \
+            -p wsp-wire \
+            -p wsp-compress \
+            -p wsp-sec \
+            -p wsp-scheduler \
+            -p wsp-transport \
+            --all-targets \
+            -- -D warnings
+
+      - name: Test all 6 standalone crates
+        shell: bash
+        run: |
+          cargo test \
+            -p wsp-varint \
+            -p wsp-wire \
+            -p wsp-compress \
+            -p wsp-sec \
+            -p wsp-scheduler \
+            -p wsp-transport
+
+      - name: Test root crate library & core protocol suites
+        shell: bash
+        run: |
+          cargo test --lib
+          cargo test --test core_v1_tests --test post_quantum_tests --test ffi_live_quic_test --test ffi_wsp_tp_test
+
+      - name: Build release native C-ABI shared library
+        shell: bash
+        run: cargo build --release --lib
+
+      - name: Verify all 24 C-ABI symbols & ABI constants (${{ matrix.lib_name }})
+        shell: bash
+        run: |
+          python3 - <<'PY' || python - <<'PY'
+          import ctypes
+          import os
+          import sys
+
+          lib_path = os.path.join("target", "release", "${{ matrix.lib_name }}")
+          assert os.path.isfile(lib_path), f"Missing built shared library: {lib_path}"
+
+          lib = ctypes.CDLL(os.path.abspath(lib_path))
+
+          expected_symbols = [
+              "wsp_abi_version",
+              "wsp_encode_frame_v1",
+              "wsp_decode_frame_v1",
+              "wsp_encode_quote_delta",
+              "wsp_decode_quote_delta",
+              "wsp_deflate_compress",
+              "wsp_deflate_decompress",
+              "wsp_derive_frame_mac_key",
+              "wsp_frame_mac_tag",
+              "wsp_frame_mac_verify",
+              "wsp_pq_selfcheck",
+              "wsp_abi_capabilities",
+              "wsp_client_connect_quic",
+              "wsp_client_tls_info",
+              "wsp_client_invoke_action",
+              "wsp_client_snapshot_quotes",
+              "wsp_client_close",
+              "wsp_tp_server_start",
+              "wsp_tp_server_local_addr",
+              "wsp_tp_server_close",
+              "wsp_tp_client_connect",
+              "wsp_tp_client_diagnostics",
+              "wsp_tp_client_echo",
+              "wsp_tp_client_close",
+          ]
+
+          assert len(expected_symbols) == 24
+          missing = [sym for sym in expected_symbols if not hasattr(lib, sym)]
+          assert not missing, f"Missing C-ABI symbols: {missing}"
+
+          lib.wsp_abi_version.restype = ctypes.c_uint32
+          lib.wsp_abi_capabilities.restype = ctypes.c_uint64
+          lib.wsp_pq_selfcheck.restype = ctypes.c_int32
+
+          abi_ver = lib.wsp_abi_version()
+          caps = lib.wsp_abi_capabilities()
+          pq_ok = lib.wsp_pq_selfcheck()
+
+          assert abi_ver == 0x00010002, f"Unexpected ABI version: {hex(abi_ver)}"
+          assert caps == 0x1F, f"Unexpected capabilities bitmask: {hex(caps)}"
+          assert pq_ok == 1, f"ML-DSA-65 PQ selfcheck failed: {pq_ok}"
+
+          print(f"[PASS] Verified 24/24 C-ABI symbols in {lib_path} (ABI={hex(abi_ver)}, caps={hex(caps)}, pq_selfcheck={pq_ok})")
+          PY
+
+      - name: Upload native C-ABI library artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wsp-native-${{ matrix.artifact_suffix }}
+          path: ${{ matrix.extra_lib_glob }}
+          retention-days: 1
+
+  sdk-python:
+    name: Python 3 SDK (${{ matrix.os }})
+    needs: rust-and-c-abi
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_suffix: linux-x64
+          - os: macos-latest
+            artifact_suffix: macos-arm64
+          - os: windows-latest
+            artifact_suffix: windows-x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download native C-ABI library
+        uses: actions/download-artifact@v4
+        with:
+          name: wsp-native-${{ matrix.artifact_suffix }}
+          path: target/release
+
+      - name: Run Python SDK conformance suite
+        shell: bash
+        run: python sdk/python/test_sdk.py
+
+  sdk-node-ts-and-browser:
+    name: Node/TS SDK & Browser UI Checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run TS/ESM SDK tests (wsp-codec.mjs)
+        shell: bash
+        run: node sdk/ts/test-codec.mjs
+
+      - name: Verify minified TS/ESM SDK parity & tests (wsp.min.mjs)
+        shell: bash
+        run: node sdk/ts/minify-sdk.mjs
+
+      - name: Dry-run browser UI minifier & inline script syntax checks
+        shell: bash
+        run: node helium-browser/scripts/minify-ui.mjs --dry-run
+
+      - name: Verify Node syntax on all browser JS files
+        shell: bash
+        run: |
+          for f in helium-browser/*.js helium-browser/ui/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done
+
+  sdk-go:
+    name: Go SDK (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+
+      - name: Run Go SDK test suite
+        shell: bash
+        working-directory: sdk/go
+        run: go test -v -count=1 ./...
+
+  sdk-cpp:
+    name: C++20 SDK (${{ matrix.os }})
+    needs: rust-and-c-abi
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_suffix: linux-x64
+          - os: macos-latest
+            artifact_suffix: macos-arm64
+          - os: windows-latest
+            artifact_suffix: windows-x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download native C-ABI library
+        uses: actions/download-artifact@v4
+        with:
+          name: wsp-native-${{ matrix.artifact_suffix }}
+          path: target/release
+
+      - name: Configure and build C++20 SDK & example
+        shell: bash
+        run: |
+          cmake -S sdk/cpp -B sdk/cpp/build -DWSP_LIB_DIR="$(pwd)/target/release"
+          cmake --build sdk/cpp/build --config Release
+
+  sdk-csharp:
+    name: C# / .NET 8 SDK (${{ matrix.os }})
+    needs: rust-and-c-abi
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_suffix: linux-x64
+          - os: macos-latest
+            artifact_suffix: macos-arm64
+          - os: windows-latest
+            artifact_suffix: windows-x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Download native C-ABI library
+        uses: actions/download-artifact@v4
+        with:
+          name: wsp-native-${{ matrix.artifact_suffix }}
+          path: target/release
+
+      - name: Build zero-unsafe C# / .NET 8 SDK
+        shell: bash
+        run: dotnet build sdk/csharp/Wsp.Sdk.csproj -c Release
+
+  sdk-java:
+    name: Java 22 Panama FFM SDK (${{ matrix.os }})
+    needs: rust-and-c-abi
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            artifact_suffix: linux-x64
+          - os: macos-latest
+            artifact_suffix: macos-arm64
+          - os: windows-latest
+            artifact_suffix: windows-x64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "22"
+
+      - name: Download native C-ABI library
+        uses: actions/download-artifact@v4
+        with:
+          name: wsp-native-${{ matrix.artifact_suffix }}
+          path: target/release
+
+      - name: Compile Java 22 Panama FFM SDK
+        shell: bash
+        run: mvn -f sdk/java/pom.xml -B test-compile
+
+  sdk-swift:
+    name: Swift SDK (macos-latest)
+    needs: rust-and-c-abi
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download macOS native C-ABI library
+        uses: actions/download-artifact@v4
+        with:
+          name: wsp-native-macos-arm64
+          path: target/release
+
+      - name: Build Swift Package Manager SDK
+        shell: bash
+        run: swift build --package-path sdk/swift

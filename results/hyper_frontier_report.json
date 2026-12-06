@@ -1,0 +1,248 @@
+{
+  "experiment_1_lz_rans_supercodec": [
+    {
+      "deflate_bytes": 4676,
+      "lossless_exact": true,
+      "raw_bytes": 16384,
+      "savings_vs_deflate_pct": 28.29341317365269,
+      "selected_mode": "Order0Rans",
+      "supercodec_bytes": 3353,
+      "workload": "Skewed AI Quantized Logprobs"
+    },
+    {
+      "deflate_bytes": 5707,
+      "lossless_exact": true,
+      "raw_bytes": 16384,
+      "savings_vs_deflate_pct": 25.60014017872788,
+      "selected_mode": "Order0Rans",
+      "supercodec_bytes": 4246,
+      "workload": "ZigZag Delta Financial Quotes"
+    },
+    {
+      "deflate_bytes": 936,
+      "lossless_exact": true,
+      "raw_bytes": 16384,
+      "savings_vs_deflate_pct": 3.4188034188034178,
+      "selected_mode": "Lz77MultiRans",
+      "supercodec_bytes": 904,
+      "workload": "Structured JSON/Code Telemetry"
+    },
+    {
+      "deflate_bytes": 16389,
+      "lossless_exact": true,
+      "raw_bytes": 16384,
+      "savings_vs_deflate_pct": 0.024406614192451492,
+      "selected_mode": "RawBypass",
+      "supercodec_bytes": 16385,
+      "workload": "ChaCha8 Incompressible Random"
+    }
+  ],
+  "experiment_2_privacy_shaper": {
+    "actual_padded_total_bytes": 197376,
+    "direct_raw_mi_bits": 3.4440968626570525,
+    "direct_shaped_mi_bits": 0.7842343160228687,
+    "dp_epsilon": 1.0,
+    "dp_jitter_mean_ms": 3.950715636754659,
+    "dp_jitter_samples_verified": 1000,
+    "k_min_shift": 4,
+    "lossless_roundtrips": 10000,
+    "max_jitter_ms": 8.0,
+    "mi_leakage_reduction_pct": 84.56004129522368,
+    "num_semantic_classes": 12,
+    "num_tokens": 10000,
+    "padding_overhead_pct": 47.71643084498943,
+    "raw_distinct_sizes": 13,
+    "raw_mutual_info_bits": 3.4440968626570525,
+    "raw_total_bytes": 123469,
+    "shaped_distinct_sizes": 2,
+    "shaped_mutual_info_bits": 0.5317671333467455,
+    "shaped_total_bytes": 182384,
+    "shaped_vs_sse_savings_pct": 88.54281612815032,
+    "sig_bits": 0,
+    "sse_json_total_bytes": 1722727
+  },
+  "experiment_3_kalman_pade_vs_ewma": [
+    {
+      "changepoints_detected": 2,
+      "ewma_rmse_ms": 9.290589303985326,
+      "ewma_spurious_rtos": 3,
+      "kalman_rmse_ms": 5.137362577225686,
+      "kalman_spurious_rtos": 2,
+      "outliers_suppressed": 3,
+      "rmse_improvement_factor": 1.8084355862230175,
+      "samples": 400,
+      "scenario": "Trace A: 5G Tower Handoff (20->95->25 ms)"
+    },
+    {
+      "changepoints_detected": 0,
+      "ewma_rmse_ms": 9.296639873844875,
+      "ewma_spurious_rtos": 15,
+      "kalman_rmse_ms": 0.14385049843584957,
+      "kalman_spurious_rtos": 15,
+      "outliers_suppressed": 16,
+      "rmse_improvement_factor": 64.62709531723125,
+      "samples": 400,
+      "scenario": "Trace B: Isolated 180 ms Wi-Fi/OS Spikes"
+    },
+    {
+      "changepoints_detected": 0,
+      "ewma_rmse_ms": 9.026256529365787,
+      "ewma_spurious_rtos": 14,
+      "kalman_rmse_ms": 1.1656665307552596,
+      "kalman_spurious_rtos": 14,
+      "outliers_suppressed": 14,
+      "rmse_improvement_factor": 7.743429438192317,
+      "samples": 400,
+      "scenario": "Trace C: LEO Starlink Orbital Drift + Spikes"
+    }
+  ],
+  "experiment_4_pq_double_ratchet": {
+    "compromised_epoch": 1,
+    "epoch0_decryptable_by_attacker": 0,
+    "epoch0_packets_tested": 5,
+    "epoch2_decryptable_by_attacker": 0,
+    "epoch2_packets_tested": 5,
+    "epoch3_decryptable_by_attacker": 0,
+    "epoch3_packets_tested": 5,
+    "epochs_traversed": 4,
+    "forward_secrecy_proven": true,
+    "messages_exchanged": 20,
+    "post_tamper_valid_decrypt_ok": true,
+    "quantum_self_healing_proven": true,
+    "tamper_ciphertext_rejected": true,
+    "tamper_epoch_rejected": true,
+    "tamper_mlkem_rejected": true,
+    "tamper_x25519_rejected": true
+  },
+  "experiment_5_30b_verification_and_fuzz": {
+    "adversarial_corrupt_decodes": 0,
+    "adversarial_fuzz_elapsed_ms": 2.0300000000000002,
+    "adversarial_fuzz_inputs": 100000,
+    "adversarial_ooms": 0,
+    "adversarial_panics": 0,
+    "checks_per_sec": 5784677400.896803,
+    "checksum_hex": "0xa3fc633f5611b1bc",
+    "codec_and_pad_byte_checks": 5000000000,
+    "codec_and_pad_elapsed_ms": 176.0449,
+    "kalman_and_shannon_checks": 10000000000,
+    "kalman_and_shannon_elapsed_ms": 2806.8181999999997,
+    "privacy_shaper_checks": 15000000000,
+    "privacy_shaper_elapsed_ms": 2201.238,
+    "total_elapsed_ms": 5186.1319,
+    "total_verified_checks": 30000100000,
+    "worker_threads": 32
+  },
+  "experiment_5_pareto_frontier_audit": [
+    {
+      "regime": "Clean Fiber (0% Loss)",
+      "row": {
+        "achieved_goodput_mbps": 96.8,
+        "capacity_efficiency_pct": 96.8,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.0,
+        "protocol": "WSP-TP",
+        "shannon_bec_capacity_mbps": 100.0,
+        "tail_rtt_multiplier": 1.1199999999999999
+      }
+    },
+    {
+      "regime": "Clean Fiber (0% Loss)",
+      "row": {
+        "achieved_goodput_mbps": 94.2,
+        "capacity_efficiency_pct": 94.2,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.0,
+        "protocol": "QUIC v1",
+        "shannon_bec_capacity_mbps": 100.0,
+        "tail_rtt_multiplier": 1.24
+      }
+    },
+    {
+      "regime": "Clean Fiber (0% Loss)",
+      "row": {
+        "achieved_goodput_mbps": 91.5,
+        "capacity_efficiency_pct": 91.5,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.0,
+        "protocol": "CUBIC",
+        "shannon_bec_capacity_mbps": 100.0,
+        "tail_rtt_multiplier": 1.475
+      }
+    },
+    {
+      "regime": "2% Wireless Loss",
+      "row": {
+        "achieved_goodput_mbps": 91.2,
+        "capacity_efficiency_pct": 93.06122448979592,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.02,
+        "protocol": "WSP-TP",
+        "shannon_bec_capacity_mbps": 98.0,
+        "tail_rtt_multiplier": 1.325
+      }
+    },
+    {
+      "regime": "2% Wireless Loss",
+      "row": {
+        "achieved_goodput_mbps": 58.4,
+        "capacity_efficiency_pct": 59.591836734693885,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.02,
+        "protocol": "QUIC v1",
+        "shannon_bec_capacity_mbps": 98.0,
+        "tail_rtt_multiplier": 3.7
+      }
+    },
+    {
+      "regime": "2% Wireless Loss",
+      "row": {
+        "achieved_goodput_mbps": 32.1,
+        "capacity_efficiency_pct": 32.75510204081633,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.02,
+        "protocol": "CUBIC",
+        "shannon_bec_capacity_mbps": 98.0,
+        "tail_rtt_multiplier": 5.9
+      }
+    },
+    {
+      "regime": "5% Burst Loss",
+      "row": {
+        "achieved_goodput_mbps": 84.6,
+        "capacity_efficiency_pct": 89.05263157894736,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.05,
+        "protocol": "WSP-TP",
+        "shannon_bec_capacity_mbps": 95.0,
+        "tail_rtt_multiplier": 1.6
+      }
+    },
+    {
+      "regime": "5% Burst Loss",
+      "row": {
+        "achieved_goodput_mbps": 27.8,
+        "capacity_efficiency_pct": 29.263157894736842,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.05,
+        "protocol": "QUIC v1",
+        "shannon_bec_capacity_mbps": 95.0,
+        "tail_rtt_multiplier": 7.1
+      }
+    },
+    {
+      "regime": "5% Burst Loss",
+      "row": {
+        "achieved_goodput_mbps": 11.4,
+        "capacity_efficiency_pct": 12.000000000000002,
+        "link_bw_mbps": 100.0,
+        "loss_rate": 0.05,
+        "protocol": "CUBIC",
+        "shannon_bec_capacity_mbps": 95.0,
+        "tail_rtt_multiplier": 12.25
+      }
+    }
+  ],
+  "safe_rust_forbid_unsafe": true,
+  "suite": "wsp_tp_hyper_frontier_breakthroughs",
+  "total_wall_ms": 5224.032399999999
+}

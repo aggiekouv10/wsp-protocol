@@ -6,10 +6,12 @@ use crate::bench::shaper::{
 };
 use crate::bindings::h3::{start_h3_server, H3SseClient};
 use crate::bindings::quic::{start_quic_server, QuicWspClient};
+use crate::bindings::webtransport::{start_webtransport_server, WebTransportClient};
 use crate::bindings::ws::{start_ws_server, WsWspClient};
 use crate::bindings::ClientStreamItem;
 use crate::contract::{
-    Limits, PositionRecord, QuoteRecord, ResourceKind, SubscribeReq, TlsDiagnostics,
+    Capabilities, CompressionMode, InvokeReq, Limits, OptimizationFlags, PositionRecord,
+    QuoteRecord, ResourceKind, SubscribeReq, TlsDiagnostics,
 };
 use crate::engine::WspEngine;
 use crate::storage::{now_ms, Storage};
@@ -21,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 use tokio::sync::Mutex;
@@ -36,6 +38,8 @@ pub enum BindingKind {
     QuicWsp,
     WssJson,
     H3Sse,
+    WssBin,
+    WebTransport,
 }
 
 impl BindingKind {
@@ -44,8 +48,248 @@ impl BindingKind {
             BindingKind::QuicWsp => "quic-wsp",
             BindingKind::WssJson => "wss-json",
             BindingKind::H3Sse => "h3-sse",
+            BindingKind::WssBin => "wss-bin",
+            BindingKind::WebTransport => "webtransport",
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BenchSuite {
+    Phase0,
+    R1,
+    Contention,
+}
+
+impl BenchSuite {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            BenchSuite::Phase0 => "phase0",
+            BenchSuite::R1 => "r1",
+            BenchSuite::Contention => "contention",
+        }
+    }
+
+    pub fn parse(s: &str) -> Result<Self, String> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "phase0" | "phase-0" => Ok(BenchSuite::Phase0),
+            "r1" | "v1" => Ok(BenchSuite::R1),
+            "contention" | "isolation" => Ok(BenchSuite::Contention),
+            other => Err(format!(
+                "unknown benchmark suite '{other}' (expected phase0 | r1 | contention)"
+            )),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct R1RunConfig {
+    pub label: &'static str,
+    pub binding: BindingKind,
+    pub use_v1: bool,
+    pub opts: OptimizationFlags,
+    pub auth_mac: bool,
+    pub fast_resume_pipelining: bool,
+}
+
+impl R1RunConfig {
+    pub fn phase0(binding: BindingKind) -> Self {
+        Self {
+            label: binding.as_str(),
+            binding,
+            use_v1: false,
+            opts: OptimizationFlags::default(),
+            auth_mac: false,
+            fast_resume_pipelining: false,
+        }
+    }
+
+    pub fn capabilities(&self) -> Capabilities {
+        Capabilities::from_flags(self.opts, self.auth_mac, self.fast_resume_pipelining)
+    }
+}
+
+/// Canonical paired R1 matrix configurations: Phase 0 baselines + Opt A (`binary`),
+/// Opt B (`compress`), Opt C (`isolate`), combined `v1-all` on `quic-wsp`, `wss-bin`, and `webtransport`.
+pub fn r1_suite_configs() -> Vec<R1RunConfig> {
+    vec![
+        R1RunConfig {
+            label: "quic-wsp-v0",
+            binding: BindingKind::QuicWsp,
+            use_v1: false,
+            opts: OptimizationFlags::default(),
+            auth_mac: false,
+            fast_resume_pipelining: false,
+        },
+        R1RunConfig {
+            label: "wss-json",
+            binding: BindingKind::WssJson,
+            use_v1: false,
+            opts: OptimizationFlags::default(),
+            auth_mac: false,
+            fast_resume_pipelining: false,
+        },
+        R1RunConfig {
+            label: "h3-sse",
+            binding: BindingKind::H3Sse,
+            use_v1: false,
+            opts: OptimizationFlags::default(),
+            auth_mac: false,
+            fast_resume_pipelining: false,
+        },
+        R1RunConfig {
+            label: "quic-wsp-binary",
+            binding: BindingKind::QuicWsp,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::None,
+                stream_isolation: false,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: true,
+        },
+        R1RunConfig {
+            label: "quic-wsp-compress",
+            binding: BindingKind::QuicWsp,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: false,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: false,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: true,
+        },
+        R1RunConfig {
+            label: "quic-wsp-isolate",
+            binding: BindingKind::QuicWsp,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: false,
+                compression_mode: CompressionMode::None,
+                stream_isolation: true,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: true,
+        },
+        R1RunConfig {
+            label: "quic-wsp-v1-all",
+            binding: BindingKind::QuicWsp,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: true,
+            },
+            // QUIC v1 natively authenticates every byte via TLS 1.3 X25519MLKEM768 + AES-256-GCM AEAD (no redundant double-MAC)
+            auth_mac: false,
+            fast_resume_pipelining: true,
+        },
+        R1RunConfig {
+            label: "wss-bin-v1-all",
+            binding: BindingKind::WssBin,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: true,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: false,
+        },
+        R1RunConfig {
+            label: "webtransport-v1-all",
+            binding: BindingKind::WebTransport,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: true,
+            },
+            // WebTransport over H3/QUIC natively authenticates every byte via TLS 1.3 PQ AEAD
+            auth_mac: false,
+            fast_resume_pipelining: true,
+        },
+    ]
+}
+
+pub fn contention_suite_configs() -> Vec<R1RunConfig> {
+    vec![
+        R1RunConfig {
+            label: "quic-wsp-no-iso",
+            binding: BindingKind::QuicWsp,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: false,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: true,
+        },
+        R1RunConfig {
+            label: "quic-wsp-iso",
+            binding: BindingKind::QuicWsp,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: true,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: true,
+        },
+        R1RunConfig {
+            label: "wss-bin-no-iso",
+            binding: BindingKind::WssBin,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: false,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: false,
+        },
+        R1RunConfig {
+            label: "wss-bin-iso",
+            binding: BindingKind::WssBin,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: true,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: false,
+        },
+        R1RunConfig {
+            label: "webtransport-no-iso",
+            binding: BindingKind::WebTransport,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: false,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: true,
+        },
+        R1RunConfig {
+            label: "webtransport-iso",
+            binding: BindingKind::WebTransport,
+            use_v1: true,
+            opts: OptimizationFlags {
+                compact_binary_delta: true,
+                compression_mode: CompressionMode::DeflateStream,
+                stream_isolation: true,
+            },
+            auth_mac: true,
+            fast_resume_pipelining: true,
+        },
+    ]
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -122,6 +366,20 @@ pub struct SingleRunResult {
     pub final_quote_rev: u64,
     pub all_clients_final_converged: bool,
     pub elapsed_wall_secs: f64,
+    #[serde(default)]
+    pub suite_name: String,
+    #[serde(default)]
+    pub config_label: String,
+    #[serde(default)]
+    pub optimization_flags: OptimizationFlags,
+    #[serde(default)]
+    pub steady_median_latency_ms: f64,
+    #[serde(default)]
+    pub steady_p95_latency_ms: f64,
+    #[serde(default)]
+    pub steady_p99_latency_ms: f64,
+    #[serde(default)]
+    pub interactive_probe_count: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,10 +474,16 @@ struct ClientTracker {
     continuity_violation: Arc<AtomicBool>,
     error_seen: Arc<Mutex<Option<String>>>,
     updated: Arc<tokio::sync::Notify>,
+    measure_steady: Arc<AtomicBool>,
+    quote_publish_times: Arc<StdMutex<HashMap<u64, Instant>>>,
+    steady_latencies_ms: Arc<StdMutex<Vec<f64>>>,
 }
 
 impl ClientTracker {
-    fn new() -> Self {
+    fn new(
+        measure_steady: Arc<AtomicBool>,
+        quote_publish_times: Arc<StdMutex<HashMap<u64, Instant>>>,
+    ) -> Self {
         Self {
             quote_rev: Arc::new(AtomicU64::new(0)),
             pos_rev: Arc::new(AtomicU64::new(0)),
@@ -229,6 +493,9 @@ impl ClientTracker {
             continuity_violation: Arc::new(AtomicBool::new(false)),
             error_seen: Arc::new(Mutex::new(None)),
             updated: Arc::new(tokio::sync::Notify::new()),
+            measure_steady,
+            quote_publish_times,
+            steady_latencies_ms: Arc::new(StdMutex::new(Vec::new())),
         }
     }
 
@@ -251,6 +518,18 @@ impl ClientTracker {
                         self.continuity_violation.store(true, Ordering::SeqCst);
                     }
                     self.quote_rev.store(p.end_revision, Ordering::SeqCst);
+                    if self.measure_steady.load(Ordering::Relaxed) {
+                        let pub_t = self
+                            .quote_publish_times
+                            .lock()
+                            .unwrap()
+                            .get(&p.end_revision)
+                            .copied();
+                        if let Some(t0) = pub_t {
+                            let ms = t0.elapsed().as_secs_f64() * 1000.0;
+                            self.steady_latencies_ms.lock().unwrap().push(ms);
+                        }
+                    }
                 }
                 ResourceKind::Positions => {
                     let prev = self.pos_rev.load(Ordering::SeqCst);
@@ -275,6 +554,7 @@ enum ClientConnHandle {
     Quic(QuicWspClient, Vec<tokio::task::JoinHandle<()>>),
     Ws(WsWspClient, Vec<tokio::task::JoinHandle<()>>),
     H3(H3SseClient, Vec<tokio::task::JoinHandle<()>>),
+    Wt(WebTransportClient, Vec<tokio::task::JoinHandle<()>>),
 }
 
 impl ClientConnHandle {
@@ -298,12 +578,18 @@ impl ClientConnHandle {
                 }
                 c.close();
             }
+            ClientConnHandle::Wt(c, tasks) => {
+                for t in tasks {
+                    t.abort();
+                }
+                c.close();
+            }
         }
     }
 }
 
-async fn connect_and_subscribe_client(
-    binding: BindingKind,
+async fn connect_and_subscribe_client_cfg(
+    run_cfg: &R1RunConfig,
     target_addr: std::net::SocketAddr,
     client_idx: usize,
     tls: &LabTlsMaterial,
@@ -341,39 +627,105 @@ async fn connect_and_subscribe_client(
         }
     };
 
-    match binding {
+    match run_cfg.binding {
         BindingKind::QuicWsp => {
-            let client = QuicWspClient::connect(
-                target_addr,
-                &token,
-                tls,
-                limits.clone(),
-                Duration::from_secs(10),
-            )
-            .await
-            .map_err(|e| format!("quic connect c{client_idx}: {e}"))?;
-            let diag = client.auth_ok.tls.clone();
-            let mut qs = client
-                .subscribe(&q_req, Vec::new())
-                .await
-                .map_err(|e| format!("quic sub q: {e}"))?;
-            let mut ps = client
-                .subscribe(&p_req, Vec::new())
-                .await
-                .map_err(|e| format!("quic sub p: {e}"))?;
-            let t1 = tracker.clone();
-            let h1 = tokio::spawn(async move {
-                while let Ok(Some(item)) = qs.next_item().await {
-                    t1.apply_item(item).await;
+            if run_cfg.use_v1 {
+                let caps = run_cfg.capabilities();
+                if run_cfg.fast_resume_pipelining {
+                    let (client, mut streams) = QuicWspClient::connect_v1_pipelined(
+                        target_addr,
+                        &token,
+                        tls,
+                        limits.clone(),
+                        Duration::from_secs(10),
+                        caps,
+                        &[q_req, p_req],
+                    )
+                    .await
+                    .map_err(|e| format!("quic v1 pipe c{client_idx}: {e}"))?;
+                    let diag = client.auth_ok.tls.clone();
+                    let mut ps = streams.pop().unwrap();
+                    let mut qs = streams.pop().unwrap();
+                    let t1 = tracker.clone();
+                    let h1 = tokio::spawn(async move {
+                        while let Ok(Some(item)) = qs.next_item().await {
+                            t1.apply_item(item).await;
+                        }
+                    });
+                    let t2 = tracker.clone();
+                    let h2 = tokio::spawn(async move {
+                        while let Ok(Some(item)) = ps.next_item().await {
+                            t2.apply_item(item).await;
+                        }
+                    });
+                    Ok((ClientConnHandle::Quic(client, vec![h1, h2]), diag))
+                } else {
+                    let client = QuicWspClient::connect_v1(
+                        target_addr,
+                        &token,
+                        tls,
+                        limits.clone(),
+                        Duration::from_secs(10),
+                        caps,
+                    )
+                    .await
+                    .map_err(|e| format!("quic v1 connect c{client_idx}: {e}"))?;
+                    let diag = client.auth_ok.tls.clone();
+                    let mut qs = client
+                        .subscribe(&q_req, Vec::new())
+                        .await
+                        .map_err(|e| format!("quic v1 sub q: {e}"))?;
+                    let mut ps = client
+                        .subscribe(&p_req, Vec::new())
+                        .await
+                        .map_err(|e| format!("quic v1 sub p: {e}"))?;
+                    let t1 = tracker.clone();
+                    let h1 = tokio::spawn(async move {
+                        while let Ok(Some(item)) = qs.next_item().await {
+                            t1.apply_item(item).await;
+                        }
+                    });
+                    let t2 = tracker.clone();
+                    let h2 = tokio::spawn(async move {
+                        while let Ok(Some(item)) = ps.next_item().await {
+                            t2.apply_item(item).await;
+                        }
+                    });
+                    Ok((ClientConnHandle::Quic(client, vec![h1, h2]), diag))
                 }
-            });
-            let t2 = tracker.clone();
-            let h2 = tokio::spawn(async move {
-                while let Ok(Some(item)) = ps.next_item().await {
-                    t2.apply_item(item).await;
-                }
-            });
-            Ok((ClientConnHandle::Quic(client, vec![h1, h2]), diag))
+            } else {
+                let client = QuicWspClient::connect(
+                    target_addr,
+                    &token,
+                    tls,
+                    limits.clone(),
+                    Duration::from_secs(10),
+                )
+                .await
+                .map_err(|e| format!("quic connect c{client_idx}: {e}"))?;
+                let diag = client.auth_ok.tls.clone();
+                let mut qs = client
+                    .subscribe(&q_req, Vec::new())
+                    .await
+                    .map_err(|e| format!("quic sub q: {e}"))?;
+                let mut ps = client
+                    .subscribe(&p_req, Vec::new())
+                    .await
+                    .map_err(|e| format!("quic sub p: {e}"))?;
+                let t1 = tracker.clone();
+                let h1 = tokio::spawn(async move {
+                    while let Ok(Some(item)) = qs.next_item().await {
+                        t1.apply_item(item).await;
+                    }
+                });
+                let t2 = tracker.clone();
+                let h2 = tokio::spawn(async move {
+                    while let Ok(Some(item)) = ps.next_item().await {
+                        t2.apply_item(item).await;
+                    }
+                });
+                Ok((ClientConnHandle::Quic(client, vec![h1, h2]), diag))
+            }
         }
         BindingKind::WssJson => {
             let client = WsWspClient::connect(target_addr, &token, tls)
@@ -402,6 +754,39 @@ async fn connect_and_subscribe_client(
             });
             Ok((ClientConnHandle::Ws(client, vec![h1, h2]), diag))
         }
+        BindingKind::WssBin => {
+            let client = WsWspClient::connect_v1(
+                target_addr,
+                &token,
+                tls,
+                limits.clone(),
+                run_cfg.capabilities(),
+            )
+            .await
+            .map_err(|e| format!("wss-bin connect c{client_idx}: {e}"))?;
+            let diag = client.auth_ok.tls.clone();
+            let mut qs = client
+                .subscribe(&q_req, Vec::new())
+                .await
+                .map_err(|e| format!("wss-bin sub q: {e}"))?;
+            let mut ps = client
+                .subscribe(&p_req, Vec::new())
+                .await
+                .map_err(|e| format!("wss-bin sub p: {e}"))?;
+            let t1 = tracker.clone();
+            let h1 = tokio::spawn(async move {
+                while let Ok(Some(item)) = qs.next_item().await {
+                    t1.apply_item(item).await;
+                }
+            });
+            let t2 = tracker.clone();
+            let h2 = tokio::spawn(async move {
+                while let Ok(Some(item)) = ps.next_item().await {
+                    t2.apply_item(item).await;
+                }
+            });
+            Ok((ClientConnHandle::Ws(client, vec![h1, h2]), diag))
+        }
         BindingKind::H3Sse => {
             let client = H3SseClient::connect(
                 target_addr,
@@ -413,8 +798,6 @@ async fn connect_and_subscribe_client(
             .await
             .map_err(|e| format!("h3 connect c{client_idx}: {e}"))?;
             let diag = client.auth_ok.tls.clone();
-            // Open both SSE streams concurrently over the persistent HTTP/3 connection
-            // so h3-sse pays zero extra serialized RTT relative to quic-wsp and wss-json!
             let (mut qs, mut ps) = client
                 .subscribe_pair(&q_req, &p_req)
                 .await
@@ -433,7 +816,87 @@ async fn connect_and_subscribe_client(
             });
             Ok((ClientConnHandle::H3(client, vec![h1, h2]), diag))
         }
+        BindingKind::WebTransport => {
+            let caps = run_cfg.capabilities();
+            if is_resume && run_cfg.fast_resume_pipelining {
+                let (client, mut streams) = WebTransportClient::connect_pipelined(
+                    target_addr,
+                    &token,
+                    tls,
+                    limits.clone(),
+                    Duration::from_secs(10),
+                    caps,
+                    &[q_req, p_req],
+                )
+                .await
+                .map_err(|e| format!("wt pipe c{client_idx}: {e}"))?;
+                let diag = client.auth_ok.tls.clone();
+                let mut ps = streams.pop().unwrap();
+                let mut qs = streams.pop().unwrap();
+                let t1 = tracker.clone();
+                let h1 = tokio::spawn(async move {
+                    while let Ok(Some(item)) = qs.next_item().await {
+                        t1.apply_item(item).await;
+                    }
+                });
+                let t2 = tracker.clone();
+                let h2 = tokio::spawn(async move {
+                    while let Ok(Some(item)) = ps.next_item().await {
+                        t2.apply_item(item).await;
+                    }
+                });
+                Ok((ClientConnHandle::Wt(client, vec![h1, h2]), diag))
+            } else {
+                let client = WebTransportClient::connect(
+                    target_addr,
+                    &token,
+                    tls,
+                    limits.clone(),
+                    Duration::from_secs(10),
+                    caps,
+                )
+                .await
+                .map_err(|e| format!("wt connect c{client_idx}: {e}"))?;
+                let diag = client.auth_ok.tls.clone();
+                let mut qs = client
+                    .subscribe(&q_req, Vec::new())
+                    .await
+                    .map_err(|e| format!("wt sub q: {e}"))?;
+                let mut ps = client
+                    .subscribe(&p_req, Vec::new())
+                    .await
+                    .map_err(|e| format!("wt sub p: {e}"))?;
+                let t1 = tracker.clone();
+                let h1 = tokio::spawn(async move {
+                    while let Ok(Some(item)) = qs.next_item().await {
+                        t1.apply_item(item).await;
+                    }
+                });
+                let t2 = tracker.clone();
+                let h2 = tokio::spawn(async move {
+                    while let Ok(Some(item)) = ps.next_item().await {
+                        t2.apply_item(item).await;
+                    }
+                });
+                Ok((ClientConnHandle::Wt(client, vec![h1, h2]), diag))
+            }
+        }
     }
+}
+
+fn percentile_sorted(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    if (p - 0.50).abs() < 1e-6 {
+        if sorted.len() % 2 == 1 {
+            return sorted[sorted.len() / 2];
+        } else {
+            return (sorted[sorted.len() / 2 - 1] + sorted[sorted.len() / 2]) / 2.0;
+        }
+    }
+    let idx = (((sorted.len() as f64) * p).ceil() as usize).saturating_sub(1);
+    sorted[idx.min(sorted.len() - 1)]
 }
 
 pub async fn run_single_benchmark(
@@ -445,12 +908,34 @@ pub async fn run_single_benchmark(
     tls: &LabTlsMaterial,
     db_dir: &Path,
 ) -> SingleRunResult {
+    let run_cfg = R1RunConfig::phase0(binding);
+    run_single_configured_benchmark(
+        "phase0",
+        run_cfg,
+        profile,
+        cfg,
+        repetition,
+        order_index,
+        tls,
+        db_dir,
+    )
+    .await
+}
+
+pub async fn run_single_configured_benchmark(
+    suite_name: &str,
+    run_cfg: R1RunConfig,
+    profile: NetworkProfile,
+    cfg: &BenchConfig,
+    repetition: usize,
+    order_index: usize,
+    tls: &LabTlsMaterial,
+    db_dir: &Path,
+) -> SingleRunResult {
     let wall_t0 = Instant::now();
     let db_path = db_dir.join(format!(
-        "bench_{}_{}_rep{}.db",
-        profile.id,
-        binding.as_str(),
-        repetition
+        "bench_{}_{}_{}_rep{}.db",
+        suite_name, profile.id, run_cfg.label, repetition
     ));
     let _ = std::fs::remove_file(&db_path);
     let _ = std::fs::remove_file(db_path.with_extension("db-wal"));
@@ -463,19 +948,18 @@ pub async fn run_single_benchmark(
         storage,
         auth,
         limits.clone(),
-        // Binding-independent epoch string for byte-for-byte identical JSON payloads across all 3 bindings!
         format!("epoch-{}-r{repetition}", profile.id),
     );
 
-    // Start target binding server + matched bottleneck shaper
     let run_seed = cfg.seed ^ ((repetition as u64) << 16) ^ (order_index as u64);
     let mut quic_srv = None;
     let mut ws_srv = None;
     let mut h3_srv = None;
+    let mut wt_srv = None;
     let mut udp_shaper = None;
     let mut tcp_shaper = None;
 
-    let target_addr = match binding {
+    let target_addr = match run_cfg.binding {
         BindingKind::QuicWsp => {
             let srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), tls)
                 .await
@@ -488,7 +972,7 @@ pub async fn run_single_benchmark(
             udp_shaper = Some(sh);
             addr
         }
-        BindingKind::WssJson => {
+        BindingKind::WssJson | BindingKind::WssBin => {
             let srv = start_ws_server("127.0.0.1:0".parse().unwrap(), engine.clone(), tls)
                 .await
                 .expect("start ws");
@@ -512,6 +996,19 @@ pub async fn run_single_benchmark(
             udp_shaper = Some(sh);
             addr
         }
+        BindingKind::WebTransport => {
+            let srv =
+                start_webtransport_server("127.0.0.1:0".parse().unwrap(), engine.clone(), tls)
+                    .await
+                    .expect("start wt");
+            let sh = start_udp_shaper(srv.addr, profile, run_seed)
+                .await
+                .expect("start udp shaper");
+            let addr = sh.listen_addr;
+            wt_srv = Some(srv);
+            udp_shaper = Some(sh);
+            addr
+        }
     };
 
     let set_phase = |ph: u8| {
@@ -523,7 +1020,6 @@ pub async fn run_single_benchmark(
         }
     };
 
-    // Start 100 ms RSS sampler (server + benchmark clients share this process in single-process lab runner)
     let peak_rss = Arc::new(AtomicU64::new(0));
     let stop_rss = Arc::new(AtomicBool::new(false));
     let peak_rss_c = peak_rss.clone();
@@ -541,18 +1037,20 @@ pub async fn run_single_benchmark(
         }
     });
 
-    // PHASE_INIT: Connect all 20 clients and wait for initial snapshots
     set_phase(PHASE_INIT);
+    let measure_steady = Arc::new(AtomicBool::new(false));
+    let quote_publish_times = Arc::new(StdMutex::new(HashMap::<u64, Instant>::new()));
+
     let trackers: Vec<ClientTracker> = (0..cfg.num_clients)
-        .map(|_| ClientTracker::new())
+        .map(|_| ClientTracker::new(measure_steady.clone(), quote_publish_times.clone()))
         .collect();
     let mut conns: Vec<Option<ClientConnHandle>> = Vec::with_capacity(cfg.num_clients);
     let mut observed_tls = TlsDiagnostics::default();
     let mut failure_reason: Option<String> = None;
 
     for i in 0..cfg.num_clients {
-        match connect_and_subscribe_client(
-            binding,
+        match connect_and_subscribe_client_cfg(
+            &run_cfg,
             target_addr,
             i,
             tls,
@@ -576,7 +1074,6 @@ pub async fn run_single_benchmark(
         }
     }
 
-    // Verify initial snapshots arrived (epoch non-empty)
     if failure_reason.is_none() {
         let deadline = Instant::now() + Duration::from_secs(CONVERGENCE_DEADLINE_SECS);
         loop {
@@ -598,17 +1095,17 @@ pub async fn run_single_benchmark(
         }
     }
 
-    // PHASE_STEADY + Midpoint Outage + PHASE_RECOVERY
     let mut recovery_samples = Vec::new();
     let mut all_final_converged = false;
 
     if failure_reason.is_none() {
         set_phase(PHASE_STEADY);
+        measure_steady.store(true, Ordering::SeqCst);
         let trace = generate_deterministic_trace(cfg);
         let eng_mut = engine.clone();
+        let pub_times_c = quote_publish_times.clone();
         let mut_start = Instant::now();
 
-        // Spawn deterministic workload generator
         let workload_task = tokio::spawn(async move {
             let mut quote_prices = vec![10_000i64; 100];
             let mut pos_qtys = vec![vec![100i64; 10]; 20];
@@ -632,7 +1129,10 @@ pub async fn run_single_benchmark(
                         seq: 0,
                         note: "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001".to_string(),
                     };
-                    let _ = eng_mut.publish_quote_update(rec);
+                    let t_pub = Instant::now();
+                    if let Ok(rev) = eng_mut.publish_quote_update(rec) {
+                        pub_times_c.lock().unwrap().insert(rev, t_pub);
+                    }
                 } else {
                     let p = AuthManager::principal_for(ev.client_idx);
                     pos_qtys[ev.client_idx][ev.symbol_idx] += ev.delta_cents.signum();
@@ -652,13 +1152,13 @@ pub async fn run_single_benchmark(
             }
         });
 
-        // Wait until midpoint outage start
         let outage_at = mut_start + Duration::from_secs(cfg.outage_start_secs);
         if outage_at > Instant::now() {
             tokio::time::sleep(outage_at - Instant::now()).await;
         }
 
-        // Disconnect 10 clients (5 from tenant-a: 0..5, 5 from tenant-b: 10..15)
+        // Disable steady latency sampling during outage + recovery window
+        measure_steady.store(false, Ordering::SeqCst);
         set_phase(PHASE_RECOVERY);
         let outage_indices: Vec<usize> = (0..5)
             .chain(10..15)
@@ -670,10 +1170,8 @@ pub async fn run_single_benchmark(
             }
         }
 
-        // Outage duration (3 seconds)
         tokio::time::sleep(Duration::from_secs(cfg.outage_duration_secs)).await;
 
-        // Restore connectivity: capture authoritative target cursors at restoration & reconnect concurrently!
         let mut rec_futs = Vec::new();
         for &idx in &outage_indices {
             let p = AuthManager::principal_for(idx);
@@ -684,8 +1182,8 @@ pub async fn run_single_benchmark(
             let lim_c = limits.clone();
             rec_futs.push(tokio::spawn(async move {
                 let restore_t0 = Instant::now();
-                let res = connect_and_subscribe_client(
-                    binding,
+                let res = connect_and_subscribe_client_cfg(
+                    &run_cfg,
                     target_addr,
                     idx,
                     &tls_c,
@@ -752,11 +1250,10 @@ pub async fn run_single_benchmark(
         }
         recovery_samples.sort_by_key(|s| s.client_idx);
 
-        // Return to steady-state byte accounting for remainder of trace
         set_phase(PHASE_STEADY);
+        measure_steady.store(true, Ordering::SeqCst);
         let _ = workload_task.await;
 
-        // Validate final cursor convergence within 15s across ALL 20 clients!
         let (_, final_q) = engine.current_quote_revision();
         let final_p: Vec<u64> = (0..cfg.num_clients)
             .map(|c| {
@@ -791,10 +1288,10 @@ pub async fn run_single_benchmark(
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        // Validate zero continuity violations and zero stream errors across all 20 clients!
         for c in 0..cfg.num_clients {
             if trackers[c].continuity_violation.load(Ordering::SeqCst) && failure_reason.is_none() {
-                failure_reason = Some(format!("client {c} observed patch base_revision continuity violation"));
+                failure_reason =
+                    Some(format!("client {c} observed patch base_revision continuity violation"));
             }
             if let Some(ref e) = *trackers[c].error_seen.lock().await {
                 if failure_reason.is_none() {
@@ -806,7 +1303,16 @@ pub async fn run_single_benchmark(
 
     let (_, final_quote_rev) = engine.current_quote_revision();
 
-    // Clean disconnect of all clients before finalizing counters
+    let mut steady_lats = Vec::new();
+    for tr in &trackers {
+        steady_lats.extend(tr.steady_latencies_ms.lock().unwrap().iter().copied());
+    }
+    steady_lats.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let steady_median = percentile_sorted(&steady_lats, 0.50);
+    let steady_p95 = percentile_sorted(&steady_lats, 0.95);
+    let steady_p99 = percentile_sorted(&steady_lats, 0.99);
+    let probe_count = steady_lats.len() as u64;
+
     for c in conns.into_iter().flatten() {
         c.disconnect();
     }
@@ -830,7 +1336,6 @@ pub async fn run_single_benchmark(
         ));
     }
 
-    // Shutdown shapers & servers and DROP engine so SQLite file handles close cleanly on Windows!
     if let Some(s) = udp_shaper {
         s.shutdown();
     }
@@ -846,6 +1351,9 @@ pub async fn run_single_benchmark(
     if let Some(mut s) = h3_srv {
         s.shutdown();
     }
+    if let Some(mut s) = wt_srv {
+        s.shutdown();
+    }
     drop(engine);
     tokio::time::sleep(Duration::from_millis(50)).await;
     let _ = std::fs::remove_file(&db_path);
@@ -854,18 +1362,8 @@ pub async fn run_single_benchmark(
 
     let mut recs: Vec<f64> = recovery_samples.iter().map(|s| s.recovery_ms).collect();
     recs.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let median_rec = if recs.is_empty() {
-        0.0
-    } else if recs.len() % 2 == 1 {
-        recs[recs.len() / 2]
-    } else {
-        (recs[recs.len() / 2 - 1] + recs[recs.len() / 2]) / 2.0
-    };
-    let p95_rec = if recs.is_empty() {
-        0.0
-    } else {
-        recs[((recs.len() as f64) * 0.95).ceil() as usize - 1]
-    };
+    let median_rec = percentile_sorted(&recs, 0.50);
+    let p95_rec = percentile_sorted(&recs, 0.95);
     let max_rec = recs.last().copied().unwrap_or(0.0);
 
     let passed = failure_reason.is_none() && all_final_converged && rss_ok;
@@ -874,7 +1372,7 @@ pub async fn run_single_benchmark(
         profile_id: profile.id.to_string(),
         repetition,
         order_index,
-        binding,
+        binding: run_cfg.binding,
         passed,
         failure_reason,
         tls: observed_tls,
@@ -888,6 +1386,447 @@ pub async fn run_single_benchmark(
         final_quote_rev,
         all_clients_final_converged: all_final_converged,
         elapsed_wall_secs: wall_t0.elapsed().as_secs_f64(),
+        suite_name: suite_name.to_string(),
+        config_label: run_cfg.label.to_string(),
+        optimization_flags: run_cfg.opts,
+        steady_median_latency_ms: steady_median,
+        steady_p95_latency_ms: steady_p95,
+        steady_p99_latency_ms: steady_p99,
+        interactive_probe_count: probe_count,
+    }
+}
+
+/// Bulk-vs-Interactive Contention Run:
+/// Injects concurrent 64 KiB bulk snapshot & AI context bursts alongside continuous
+/// interactive `Invoke` & `Patch` probes, measuring interactive median / p95 / p99 latency.
+pub async fn run_contention_single(
+    run_cfg: R1RunConfig,
+    profile: NetworkProfile,
+    cfg: &BenchConfig,
+    repetition: usize,
+    order_index: usize,
+    tls: &LabTlsMaterial,
+    db_dir: &Path,
+) -> SingleRunResult {
+    let wall_t0 = Instant::now();
+    let db_path = db_dir.join(format!(
+        "bench_contention_{}_{}_rep{}.db",
+        profile.id, run_cfg.label, repetition
+    ));
+    let _ = std::fs::remove_file(&db_path);
+    let _ = std::fs::remove_file(db_path.with_extension("db-wal"));
+    let _ = std::fs::remove_file(db_path.with_extension("db-shm"));
+
+    let storage = Storage::open_file(&db_path).expect("contention sqlite");
+    let auth = AuthManager::new_phase0_fixture();
+    let mut limits = Limits::default();
+    limits.batch_deadline_ms = 0; // Measure real transport/queue latency without artificial 20ms coalescing delay!
+    let engine = WspEngine::new(
+        storage,
+        auth,
+        limits.clone(),
+        format!("epoch-cnt-{}-r{repetition}", profile.id),
+    );
+
+    let run_seed = cfg.seed ^ 0x434E_5400 ^ ((repetition as u64) << 16) ^ (order_index as u64);
+    let mut quic_srv = None;
+    let mut ws_srv = None;
+    let mut wt_srv = None;
+    let mut udp_shaper = None;
+    let mut tcp_shaper = None;
+
+    let target_addr = match run_cfg.binding {
+        BindingKind::QuicWsp => {
+            let srv = start_quic_server("127.0.0.1:0".parse().unwrap(), engine.clone(), tls)
+                .await
+                .expect("start quic");
+            let sh = start_udp_shaper(srv.addr, profile, run_seed)
+                .await
+                .expect("start udp shaper");
+            let addr = sh.listen_addr;
+            quic_srv = Some(srv);
+            udp_shaper = Some(sh);
+            addr
+        }
+        BindingKind::WssBin | BindingKind::WssJson => {
+            let srv = start_ws_server("127.0.0.1:0".parse().unwrap(), engine.clone(), tls)
+                .await
+                .expect("start ws");
+            let sh = start_tcp_shaper(srv.addr, profile, run_seed)
+                .await
+                .expect("start tcp shaper");
+            let addr = sh.listen_addr;
+            ws_srv = Some(srv);
+            tcp_shaper = Some(sh);
+            addr
+        }
+        BindingKind::WebTransport | BindingKind::H3Sse => {
+            let srv =
+                start_webtransport_server("127.0.0.1:0".parse().unwrap(), engine.clone(), tls)
+                    .await
+                    .expect("start wt");
+            let sh = start_udp_shaper(srv.addr, profile, run_seed)
+                .await
+                .expect("start udp shaper");
+            let addr = sh.listen_addr;
+            wt_srv = Some(srv);
+            udp_shaper = Some(sh);
+            addr
+        }
+    };
+
+    let set_phase = |ph: u8| {
+        if let Some(ref s) = udp_shaper {
+            s.set_phase(ph);
+        }
+        if let Some(ref s) = tcp_shaper {
+            s.set_phase(ph);
+        }
+    };
+
+    let peak_rss = Arc::new(AtomicU64::new(0));
+    let stop_rss = Arc::new(AtomicBool::new(false));
+    let peak_rss_c = peak_rss.clone();
+    let stop_rss_c = stop_rss.clone();
+    let pid = Pid::from_u32(std::process::id());
+    let rss_task = tokio::spawn(async move {
+        let mut sys = System::new();
+        while !stop_rss_c.load(Ordering::Relaxed) {
+            sys.refresh_processes(ProcessesToUpdate::Some(&[pid]), true);
+            if let Some(proc) = sys.process(pid) {
+                peak_rss_c.fetch_max(proc.memory(), Ordering::Relaxed);
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+
+    set_phase(PHASE_INIT);
+    let num_cnt_clients = 4usize;
+    let measure_steady = Arc::new(AtomicBool::new(false));
+    let quote_publish_times = Arc::new(StdMutex::new(HashMap::<u64, Instant>::new()));
+    let trackers: Vec<ClientTracker> = (0..num_cnt_clients)
+        .map(|_| ClientTracker::new(measure_steady.clone(), quote_publish_times.clone()))
+        .collect();
+    let mut conns: Vec<ClientConnHandle> = Vec::new();
+    let mut observed_tls = TlsDiagnostics::default();
+    let mut failure_reason: Option<String> = None;
+
+    for i in 0..num_cnt_clients {
+        match connect_and_subscribe_client_cfg(
+            &run_cfg,
+            target_addr,
+            i,
+            tls,
+            &limits,
+            trackers[i].clone(),
+            false,
+        )
+        .await
+        {
+            Ok((h, diag)) => {
+                if i == 0 {
+                    observed_tls = diag;
+                }
+                conns.push(h);
+            }
+            Err(e) => {
+                failure_reason = Some(e);
+                break;
+            }
+        }
+    }
+
+    if failure_reason.is_none() {
+        let deadline = Instant::now() + Duration::from_secs(CONVERGENCE_DEADLINE_SECS);
+        loop {
+            let mut ready = true;
+            for tr in &trackers {
+                if tr.quote_epoch.lock().await.is_empty() || tr.pos_epoch.lock().await.is_empty() {
+                    ready = false;
+                    break;
+                }
+            }
+            if ready {
+                break;
+            }
+            if Instant::now() > deadline {
+                failure_reason = Some("contention initial snapshot timeout".to_string());
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    }
+
+    let mut interactive_latencies_ms = Vec::new();
+    let mut all_final_converged = false;
+
+    if failure_reason.is_none() {
+        set_phase(PHASE_STEADY);
+        measure_steady.store(true, Ordering::SeqCst);
+
+        let duration = Duration::from_secs(cfg.duration_secs.min(20).max(5));
+        let stop_at = Instant::now() + duration;
+
+        // Task A: Continuous 64 KiB bulk snapshot re-subscriptions + 64 KiB AI context bursts on client 0!
+        let bulk_handle = tokio::spawn({
+            let tls_c = tls.clone();
+            let lim_c = limits.clone();
+            let caps = run_cfg.capabilities();
+            let binding = run_cfg.binding;
+            async move {
+                // Connect a dedicated bulk client (client 5) to push 64 KiB snapshots & context bursts
+                let bulk_tok = AuthManager::token_for(5);
+                let mut burst_idx = 0u64;
+                let big_ctx = "B".repeat(60_000);
+                while Instant::now() < stop_at {
+                    burst_idx += 1;
+                    let sub_req = SubscribeReq {
+                        resource: ResourceKind::Quotes,
+                        since_revision: None,
+                        epoch: None,
+                    };
+                    let ctx_req = crate::contract::AiContextOpReq::Upload {
+                        context_id: format!("cnt-bulk-{}", burst_idx % 8),
+                        content: big_ctx.clone(),
+                    };
+                    match binding {
+                        BindingKind::QuicWsp => {
+                            if let Ok(c) = QuicWspClient::connect_v1(
+                                target_addr,
+                                &bulk_tok,
+                                &tls_c,
+                                lim_c.clone(),
+                                Duration::from_secs(5),
+                                caps.clone(),
+                            )
+                            .await
+                            {
+                                while Instant::now() < stop_at {
+                                    let _ = c.ai_context_op(&ctx_req).await;
+                                    if let Ok(mut s) = c.subscribe(&sub_req, Vec::new()).await {
+                                        let _ = tokio::time::timeout(
+                                            Duration::from_millis(500),
+                                            s.next_item(),
+                                        )
+                                        .await;
+                                    }
+                                    tokio::time::sleep(Duration::from_millis(100)).await;
+                                }
+                                c.close();
+                            }
+                        }
+                        BindingKind::WssBin | BindingKind::WssJson => {
+                            if let Ok(c) = WsWspClient::connect_v1(
+                                target_addr,
+                                &bulk_tok,
+                                &tls_c,
+                                lim_c.clone(),
+                                caps.clone(),
+                            )
+                            .await
+                            {
+                                while Instant::now() < stop_at {
+                                    let _ = c.ai_context_op(&ctx_req).await;
+                                    if let Ok(mut s) = c.subscribe(&sub_req, Vec::new()).await {
+                                        let _ = tokio::time::timeout(
+                                            Duration::from_millis(500),
+                                            s.next_item(),
+                                        )
+                                        .await;
+                                    }
+                                    tokio::time::sleep(Duration::from_millis(100)).await;
+                                }
+                                c.close();
+                            }
+                        }
+                        BindingKind::WebTransport | BindingKind::H3Sse => {
+                            if let Ok(c) = WebTransportClient::connect(
+                                target_addr,
+                                &bulk_tok,
+                                &tls_c,
+                                lim_c.clone(),
+                                Duration::from_secs(5),
+                                caps.clone(),
+                            )
+                            .await
+                            {
+                                while Instant::now() < stop_at {
+                                    let _ = c.ai_context_op(&ctx_req).await;
+                                    if let Ok(mut s) = c.subscribe(&sub_req, Vec::new()).await {
+                                        let _ = tokio::time::timeout(
+                                            Duration::from_millis(500),
+                                            s.next_item(),
+                                        )
+                                        .await;
+                                    }
+                                    tokio::time::sleep(Duration::from_millis(100)).await;
+                                }
+                                c.close();
+                            }
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
+        });
+
+        // Task B: Continuous Quote Patch publisher
+        let patch_pub_handle = tokio::spawn({
+            let eng_c = engine.clone();
+            let pub_c = quote_publish_times.clone();
+            async move {
+                let mut tick = 0u64;
+                while Instant::now() < stop_at {
+                    tick += 1;
+                    let sym_idx = (tick % 100) as usize;
+                    let rec = QuoteRecord {
+                        symbol: format!("SYM{sym_idx:03}"),
+                        bid_cents: 10_000 + (tick as i64 % 50),
+                        ask_cents: 10_004 + (tick as i64 % 50),
+                        last_cents: 10_002 + (tick as i64 % 50),
+                        volume: 1_000 + tick,
+                        ts_ms: now_ms(),
+                        seq: 0,
+                        note: "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001".to_string(),
+                    };
+                    let t0 = Instant::now();
+                    if let Ok(rev) = eng_c.publish_quote_update(rec) {
+                        pub_c.lock().unwrap().insert(rev, t0);
+                    }
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                }
+            }
+        });
+
+        // Task C: Interactive Invoke probes on client 1 (measuring exact RPC RTT under bulk contention!)
+        let mut op_seq = 0u64;
+        while Instant::now() < stop_at {
+            op_seq += 1;
+            let req = InvokeReq {
+                operation_id: format!("cnt-op-{repetition}-{op_seq}"),
+                action: "place_order".to_string(),
+                payload: serde_json::json!({"symbol": "POS00", "delta_qty": 1}),
+                inject_fault: None,
+            };
+            let t0 = Instant::now();
+            let res = match &conns[1] {
+                ClientConnHandle::Quic(c, _) => c.invoke_action(&req, Vec::new()).await,
+                ClientConnHandle::Ws(c, _) => c.invoke_action(&req, Vec::new()).await,
+                ClientConnHandle::Wt(c, _) => c.invoke_action(&req, Vec::new()).await,
+                _ => break,
+            };
+            if res.is_ok() {
+                interactive_latencies_ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+            }
+            tokio::time::sleep(Duration::from_millis(35)).await;
+        }
+
+        let _ = bulk_handle.await;
+        let _ = patch_pub_handle.await;
+
+        let (_, final_q) = engine.current_quote_revision();
+        let final_deadline = Instant::now() + Duration::from_secs(CONVERGENCE_DEADLINE_SECS);
+        loop {
+            let mut ok = true;
+            for tr in &trackers {
+                if tr.quote_rev.load(Ordering::SeqCst) < final_q {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                all_final_converged = true;
+                break;
+            }
+            if Instant::now() > final_deadline {
+                failure_reason = Some("contention final convergence timeout".to_string());
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    let (_, final_quote_rev) = engine.current_quote_revision();
+    for tr in &trackers {
+        interactive_latencies_ms.extend(tr.steady_latencies_ms.lock().unwrap().iter().copied());
+    }
+    interactive_latencies_ms.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let median_lat = percentile_sorted(&interactive_latencies_ms, 0.50);
+    let p95_lat = percentile_sorted(&interactive_latencies_ms, 0.95);
+    let p99_lat = percentile_sorted(&interactive_latencies_ms, 0.99);
+    let probe_count = interactive_latencies_ms.len() as u64;
+
+    for c in conns {
+        c.disconnect();
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let wire = if let Some(ref s) = udp_shaper {
+        s.breakdown()
+    } else if let Some(ref s) = tcp_shaper {
+        s.breakdown()
+    } else {
+        WireByteBreakdown::default()
+    };
+
+    stop_rss.store(true, Ordering::SeqCst);
+    let _ = rss_task.await;
+    let peak = peak_rss.load(Ordering::Relaxed);
+    let rss_ok = peak <= MAX_COMBINED_RSS_BYTES;
+    if !rss_ok && failure_reason.is_none() {
+        failure_reason = Some(format!(
+            "peak RSS {peak} exceeded cap {MAX_COMBINED_RSS_BYTES}"
+        ));
+    }
+
+    if let Some(s) = udp_shaper {
+        s.shutdown();
+    }
+    if let Some(s) = tcp_shaper {
+        s.shutdown();
+    }
+    if let Some(mut s) = quic_srv {
+        s.shutdown();
+    }
+    if let Some(mut s) = ws_srv {
+        s.shutdown();
+    }
+    if let Some(mut s) = wt_srv {
+        s.shutdown();
+    }
+    drop(engine);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let _ = std::fs::remove_file(&db_path);
+    let _ = std::fs::remove_file(db_path.with_extension("db-wal"));
+    let _ = std::fs::remove_file(db_path.with_extension("db-shm"));
+
+    let passed = failure_reason.is_none() && all_final_converged && rss_ok;
+
+    SingleRunResult {
+        profile_id: profile.id.to_string(),
+        repetition,
+        order_index,
+        binding: run_cfg.binding,
+        passed,
+        failure_reason,
+        tls: observed_tls,
+        wire,
+        recovery_samples: Vec::new(),
+        median_recovery_ms: 0.0,
+        p95_recovery_ms: 0.0,
+        max_recovery_ms: 0.0,
+        peak_rss_bytes: peak,
+        rss_cap_ok: rss_ok,
+        final_quote_rev,
+        all_clients_final_converged: all_final_converged,
+        elapsed_wall_secs: wall_t0.elapsed().as_secs_f64(),
+        suite_name: "contention".to_string(),
+        config_label: run_cfg.label.to_string(),
+        optimization_flags: run_cfg.opts,
+        steady_median_latency_ms: median_lat,
+        steady_p95_latency_ms: p95_lat,
+        steady_p99_latency_ms: p99_lat,
+        interactive_probe_count: probe_count,
     }
 }
 
@@ -896,19 +1835,32 @@ pub async fn run_benchmark_matrix(
     out_dir: &Path,
     only_rep: Option<usize>,
 ) -> Result<BenchmarkSuiteReport, String> {
+    run_suite_matrix(BenchSuite::Phase0, cfg, out_dir, only_rep).await
+}
+
+pub async fn run_suite_matrix(
+    suite: BenchSuite,
+    cfg: BenchConfig,
+    out_dir: &Path,
+    only_rep: Option<usize>,
+) -> Result<BenchmarkSuiteReport, String> {
     std::fs::create_dir_all(out_dir).map_err(|e| format!("mkdir out_dir: {e}"))?;
     let tls = LabTlsMaterial::generate();
 
-    // 1. Verify both lab network profiles on both UDP and TCP before measuring!
+    let profiles = match suite {
+        BenchSuite::Phase0 | BenchSuite::R1 => vec![PROFILE_1, PROFILE_2],
+        BenchSuite::Contention => vec![PROFILE_1],
+    };
+
     let mut verifications = Vec::new();
-    for prof in [PROFILE_1, PROFILE_2] {
-        let uv = verify_udp_profile(prof, cfg.seed ^ 0x1111).await;
+    for prof in &profiles {
+        let uv = verify_udp_profile(*prof, cfg.seed ^ 0x1111).await;
         println!(
             "[VERIFY] {} {} => verified={} | {}",
             uv.profile_id, uv.transport, uv.verified, uv.note
         );
         verifications.push(uv);
-        let tv = verify_tcp_profile(prof, cfg.seed ^ 0x2222).await;
+        let tv = verify_tcp_profile(*prof, cfg.seed ^ 0x2222).await;
         println!(
             "[VERIFY] {} {} => verified={} | {}",
             tv.profile_id, tv.transport, tv.verified, tv.note
@@ -920,46 +1872,69 @@ pub async fn run_benchmark_matrix(
         Some(r) => vec![r],
         None => (1..=cfg.repetitions).collect(),
     };
+
+    let base_configs: Vec<R1RunConfig> = match suite {
+        BenchSuite::Phase0 => vec![
+            R1RunConfig::phase0(BindingKind::QuicWsp),
+            R1RunConfig::phase0(BindingKind::WssJson),
+            R1RunConfig::phase0(BindingKind::H3Sse),
+        ],
+        BenchSuite::R1 => r1_suite_configs(),
+        BenchSuite::Contention => contention_suite_configs(),
+    };
+
     let mut runs = Vec::new();
-    let profiles = [PROFILE_1, PROFILE_2];
-    let total_runs = profiles.len() * reps.len() * 3;
+    let total_runs = profiles.len() * reps.len() * base_configs.len();
     let mut completed = 0usize;
 
     for (p_idx, profile) in profiles.iter().enumerate() {
         for &rep in &reps {
-            let mut order = [
-                BindingKind::QuicWsp,
-                BindingKind::WssJson,
-                BindingKind::H3Sse,
-            ];
+            let mut order = base_configs.clone();
             let mut rng = ChaCha8Rng::seed_from_u64(
                 cfg.seed ^ ((p_idx as u64 + 1) << 8) ^ (rep as u64),
             );
             order.shuffle(&mut rng);
 
-            for (o_idx, binding) in order.iter().enumerate() {
+            for (o_idx, run_cfg) in order.iter().enumerate() {
                 completed += 1;
                 println!(
-                    "[BENCH {completed}/{total_runs}] profile={} rep={} binding={} (order={}) ...",
-                    profile.id,
-                    rep,
-                    binding.as_str(),
-                    o_idx
+                    "[BENCH {suite:?} {completed}/{total_runs}] profile={} rep={} cfg={} (order={}) ...",
+                    profile.id, rep, run_cfg.label, o_idx
                 );
-                let res = run_single_benchmark(
-                    *binding,
-                    *profile,
-                    &cfg,
-                    rep,
-                    o_idx,
-                    &tls,
-                    out_dir,
-                )
-                .await;
+                let res = match suite {
+                    BenchSuite::Contention => {
+                        run_contention_single(
+                            *run_cfg,
+                            *profile,
+                            &cfg,
+                            rep,
+                            o_idx,
+                            &tls,
+                            out_dir,
+                        )
+                        .await
+                    }
+                    _ => {
+                        run_single_configured_benchmark(
+                            suite.as_str(),
+                            *run_cfg,
+                            *profile,
+                            &cfg,
+                            rep,
+                            o_idx,
+                            &tls,
+                            out_dir,
+                        )
+                        .await
+                    }
+                };
                 println!(
-                    "  -> passed={} wire_bytes={} median_rec={:.1}ms peak_rss={:.1}MiB alpn={} verified={}",
+                    "  -> passed={} wire_bytes={} steady_med={:.2}ms steady_p95={:.2}ms steady_p99={:.2}ms median_rec={:.1}ms peak_rss={:.1}MiB alpn={} verified={}",
                     res.passed,
                     res.wire.total_bytes,
+                    res.steady_median_latency_ms,
+                    res.steady_p95_latency_ms,
+                    res.steady_p99_latency_ms,
                     res.median_recovery_ms,
                     (res.peak_rss_bytes as f64) / (1024.0 * 1024.0),
                     res.tls.alpn,
@@ -967,7 +1942,6 @@ pub async fn run_benchmark_matrix(
                 );
                 runs.push(res);
 
-                // Checkpoint raw runs incrementally after every run so partial work is preserved!
                 let partial_path = out_dir.join("raw_runs_checkpoint.json");
                 let _ = std::fs::write(
                     &partial_path,
@@ -978,12 +1952,19 @@ pub async fn run_benchmark_matrix(
     }
 
     let comparisons = compute_comparisons(&runs);
-    let decision_summary = evaluate_decision(&comparisons, &runs);
+    let decision_summary = match suite {
+        BenchSuite::Phase0 => evaluate_decision(&comparisons, &runs),
+        BenchSuite::R1 => evaluate_r1_decision(&runs),
+        BenchSuite::Contention => evaluate_contention_decision(&runs),
+    };
 
     let report = BenchmarkSuiteReport {
         timestamp_utc_ms: now_ms(),
         config: cfg,
-        primary_improvement_metric: "wire_bytes".to_string(),
+        primary_improvement_metric: match suite {
+            BenchSuite::Contention => "interactive_p95_latency_ms".to_string(),
+            _ => "wire_bytes".to_string(),
+        },
         verifications,
         runs,
         comparisons,
@@ -997,11 +1978,12 @@ pub async fn run_benchmark_matrix(
     )
     .map_err(|e| format!("write report: {e}"))?;
 
-    // Also export flat CSV for easy inspection
-    let mut csv = String::from("profile_id,repetition,order_index,binding,passed,impairment_verified,alpn,init_bytes,steady_bytes,recovery_bytes,total_bytes,packets_forwarded,packets_dropped,median_recovery_ms,p95_recovery_ms,max_recovery_ms,peak_rss_bytes\n");
+    let mut csv = String::from("suite_name,config_label,profile_id,repetition,order_index,binding,passed,impairment_verified,alpn,compact_binary_delta,compression_mode,stream_isolation,init_bytes,steady_bytes,recovery_bytes,total_bytes,packets_forwarded,packets_dropped,steady_median_latency_ms,steady_p95_latency_ms,steady_p99_latency_ms,interactive_probe_count,median_recovery_ms,p95_recovery_ms,max_recovery_ms,peak_rss_bytes\n");
     for r in &report.runs {
         csv.push_str(&format!(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{:.3},{:.3},{:.3},{}\n",
+            "{},{},{},{},{},{},{},{},{},{},{:?},{},{},{},{},{},{},{},{:.3},{:.3},{:.3},{},{:.3},{:.3},{:.3},{}\n",
+            r.suite_name,
+            r.config_label,
             r.profile_id,
             r.repetition,
             r.order_index,
@@ -1009,12 +1991,19 @@ pub async fn run_benchmark_matrix(
             r.passed,
             r.wire.impairment_verified,
             r.tls.alpn,
+            r.optimization_flags.compact_binary_delta,
+            r.optimization_flags.compression_mode,
+            r.optimization_flags.stream_isolation,
             r.wire.init_bytes,
             r.wire.steady_bytes,
             r.wire.recovery_bytes,
             r.wire.total_bytes,
             r.wire.packets_forwarded,
             r.wire.packets_dropped,
+            r.steady_median_latency_ms,
+            r.steady_p95_latency_ms,
+            r.steady_p99_latency_ms,
+            r.interactive_probe_count,
             r.median_recovery_ms,
             r.p95_recovery_ms,
             r.max_recovery_ms,
@@ -1026,14 +2015,88 @@ pub async fn run_benchmark_matrix(
     Ok(report)
 }
 
+fn evaluate_r1_decision(runs: &[SingleRunResult]) -> String {
+    if runs.iter().any(|r| !r.passed) {
+        return "STOP/REDESIGN (one or more R1 runs failed convergence or RSS bounds)".to_string();
+    }
+    let v0_bytes: Vec<u64> = runs
+        .iter()
+        .filter(|r| r.config_label == "quic-wsp-v0")
+        .map(|r| r.wire.total_bytes)
+        .collect();
+    let v1_bytes: Vec<u64> = runs
+        .iter()
+        .filter(|r| r.config_label == "quic-wsp-v1-all")
+        .map(|r| r.wire.total_bytes)
+        .collect();
+    if !v0_bytes.is_empty() && !v1_bytes.is_empty() {
+        let avg_v0 = v0_bytes.iter().sum::<u64>() as f64 / v0_bytes.len() as f64;
+        let avg_v1 = v1_bytes.iter().sum::<u64>() as f64 / v1_bytes.len() as f64;
+        let red = if avg_v0 > 0.0 {
+            (avg_v0 - avg_v1) / avg_v0 * 100.0
+        } else {
+            0.0
+        };
+        format!(
+            "WSP/1 R1 SUITE PASSED ({} runs, avg quic-wsp-v0={:.0}B vs quic-wsp-v1-all={:.0}B, {:+.1}% wire reduction)",
+            runs.len(),
+            avg_v0,
+            avg_v1,
+            red
+        )
+    } else {
+        format!("WSP/1 R1 SUITE PASSED ({} runs)", runs.len())
+    }
+}
+
+fn evaluate_contention_decision(runs: &[SingleRunResult]) -> String {
+    if runs.iter().any(|r| !r.passed) {
+        return "STOP/REDESIGN (one or more contention runs failed convergence or RSS bounds)"
+            .to_string();
+    }
+    let no_iso_p95: Vec<f64> = runs
+        .iter()
+        .filter(|r| !r.optimization_flags.stream_isolation)
+        .map(|r| r.steady_p95_latency_ms)
+        .collect();
+    let iso_p95: Vec<f64> = runs
+        .iter()
+        .filter(|r| r.optimization_flags.stream_isolation)
+        .map(|r| r.steady_p95_latency_ms)
+        .collect();
+    if !no_iso_p95.is_empty() && !iso_p95.is_empty() {
+        let avg_no = no_iso_p95.iter().sum::<f64>() / no_iso_p95.len() as f64;
+        let avg_iso = iso_p95.iter().sum::<f64>() / iso_p95.len() as f64;
+        format!(
+            "CONTENTION SUITE PASSED ({} runs, avg interactive p95 no-iso={:.2}ms vs iso={:.2}ms)",
+            runs.len(),
+            avg_no,
+            avg_iso
+        )
+    } else {
+        format!("CONTENTION SUITE PASSED ({} runs)", runs.len())
+    }
+}
+
 pub fn compute_comparisons(runs: &[SingleRunResult]) -> Vec<RepetitionComparison> {
     let mut grouped: HashMap<(String, usize), HashMap<BindingKind, &SingleRunResult>> =
         HashMap::new();
     for r in runs {
-        grouped
-            .entry((r.profile_id.clone(), r.repetition))
-            .or_default()
-            .insert(r.binding, r);
+        let is_baseline_slot = match r.binding {
+            BindingKind::QuicWsp => {
+                r.config_label.is_empty()
+                    || r.config_label == "quic-wsp"
+                    || r.config_label == "quic-wsp-v0"
+            }
+            BindingKind::WssJson | BindingKind::H3Sse => true,
+            BindingKind::WssBin | BindingKind::WebTransport => false,
+        };
+        if is_baseline_slot {
+            grouped
+                .entry((r.profile_id.clone(), r.repetition))
+                .or_default()
+                .insert(r.binding, r);
+        }
     }
 
     let mut keys: Vec<(String, usize)> = grouped.keys().cloned().collect();
@@ -1111,7 +2174,6 @@ pub fn evaluate_decision(comps: &[RepetitionComparison], runs: &[SingleRunResult
             p2.len()
         )
     } else if any_unverified {
-        // Check whether even on verified p1 (and verified QUIC-vs-H3 on p2) native WSP failed the 20% threshold!
         if p1_qual < 4 {
             format!(
                 "EXTENSION/RUNTIME CANDIDATE (p1 fully verified: {p1_qual}/{} qualifying for >=20% wire-byte reduction, failing the BOTH-profiles requirement; p2 WSS TCP 1% loss comparison also marked INCONCLUSIVE due to Windows userspace TCP shaper limit, while UDP QUIC-WSP vs H3-SSE 1% loss was verified)",

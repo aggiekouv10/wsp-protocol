@@ -30,5 +30,454 @@
     }
   ],
   "protocol": "wsp-lab/0",
+  "v1_vectors": {
+    "negative_vectors": [
+      {
+        "encoded_hex": "5753020801070001804203726571027b7d",
+        "expected_error": "UNSUPPORTED_REQUIRED_FEATURE",
+        "name": "v1_unknown_required_extension"
+      },
+      {
+        "encoded_hex": "57530203522a000700010a01026531",
+        "expected_error": "INVALID_FRAME",
+        "name": "v1_reserved_flags_nonzero"
+      },
+      {
+        "encoded_hex": "57530201040100027b7d",
+        "expected_error": "INVALID_FRAME",
+        "name": "v1_compressed_auth_rejected"
+      },
+      {
+        "encoded_hex": "575302030080000000",
+        "expected_error": "INVALID_FRAME",
+        "name": "v1_overlong_varint"
+      },
+      {
+        "encoded_hex": "575302103201000d0bfbd095ffbc31000103616263573cd8ea4359c64414fa228487b39208",
+        "expected_error": "UNAUTHORIZED",
+        "mac_params": {
+          "auth_epoch": 7,
+          "direction": 1,
+          "key_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+          "session_id": "00112233445566778899aabbccddeeff"
+        },
+        "name": "v1_bad_mac_tag"
+      },
+      {
+        "compression_mode": "deflate-frame",
+        "encoded_hex": "57530204046300e50e731c05a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360148c8251300a46c1281805a360180100",
+        "expected_error": "PAYLOAD_TOO_LARGE",
+        "name": "v1_decompression_bomb"
+      }
+    ],
+    "positive_vectors": [
+      {
+        "encoded_hex": "57530203122a000700010a01026531",
+        "epoch_seq": "0",
+        "flags": 18,
+        "msg_type": 3,
+        "name": "v1_subscribe_binary",
+        "payload_json": {
+          "epoch": "e1",
+          "resource": "quotes",
+          "since_revision": 10
+        },
+        "stream_op_id": "42"
+      },
+      {
+        "encoded_hex": "575302040202002a0002653100020001009c9c010804e80780d095ffbc310001000101ce9c010804f20780d095ffbc310001",
+        "epoch_seq": "0",
+        "flags": 2,
+        "msg_type": 4,
+        "name": "v1_quote_snapshot_binary",
+        "payload_json": {
+          "epoch": "e1",
+          "records": [
+            {
+              "ask_cents": 10002,
+              "bid_cents": 9998,
+              "kind": "quote",
+              "last_cents": 10000,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM000",
+              "ts_ms": 1700000000000,
+              "volume": 1000
+            },
+            {
+              "ask_cents": 10027,
+              "bid_cents": 10023,
+              "kind": "quote",
+              "last_cents": 10025,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM001",
+              "ts_ms": 1700000000000,
+              "volume": 1010
+            }
+          ],
+          "resource": "quotes",
+          "revision": 0
+        },
+        "stream_op_id": "2"
+      },
+      {
+        "baseline_quote": {
+          "ask_cents": 10002,
+          "bid_cents": 9998,
+          "last_cents": 10000,
+          "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+          "seq": 0,
+          "symbol": "SYM000",
+          "ts_ms": 1700000000000,
+          "volume": 1000
+        },
+        "encoded_hex": "575302051a0201130002653100010101010101003f060606646402",
+        "epoch_seq": "1",
+        "flags": 26,
+        "msg_type": 5,
+        "name": "v1_quote_patch_delta_binary",
+        "payload_json": {
+          "base_revision": 0,
+          "end_revision": 1,
+          "epoch": "e1",
+          "ops": [
+            {
+              "key": "SYM000",
+              "revision": 1,
+              "value": {
+                "ask_cents": 10005,
+                "bid_cents": 10001,
+                "kind": "quote",
+                "last_cents": 10003,
+                "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+                "seq": 1,
+                "symbol": "SYM000",
+                "ts_ms": 1700000000050,
+                "volume": 1050
+              }
+            }
+          ],
+          "resource": "quotes"
+        },
+        "stream_op_id": "2"
+      },
+      {
+        "baseline_position": {
+          "account_id": "client-00",
+          "avg_price_cents": 10000,
+          "margin_used_cents": 25000,
+          "qty": 100,
+          "symbol": "POS00",
+          "tenant_id": "tenant-a",
+          "unrealized_pnl_cents": 0,
+          "updated_rev": 0
+        },
+        "encoded_hex": "575302051a0301130102653100010101010201001d14e807d00f02",
+        "epoch_seq": "1",
+        "flags": 26,
+        "msg_type": 5,
+        "name": "v1_position_patch_delta_binary",
+        "payload_json": {
+          "base_revision": 0,
+          "end_revision": 1,
+          "epoch": "e1",
+          "ops": [
+            {
+              "key": "POS00",
+              "revision": 1,
+              "value": {
+                "account_id": "client-00",
+                "avg_price_cents": 10000,
+                "kind": "position",
+                "margin_used_cents": 26000,
+                "qty": 110,
+                "symbol": "POS00",
+                "tenant_id": "tenant-a",
+                "unrealized_pnl_cents": 500,
+                "updated_rev": 1
+              }
+            }
+          ],
+          "resource": "positions"
+        },
+        "stream_op_id": "3"
+      },
+      {
+        "compression_mode": "deflate-frame",
+        "encoded_hex": "575302040604005063604a3564e06060645830879183e5057bc385a9fff71802f98c8c9740229f9044985ae60245fe2089306f0389b4712044585e8044262089b0ce9a0714998524c2760624b2044984fd1f48641d5c0400",
+        "epoch_seq": "0",
+        "flags": 6,
+        "msg_type": 4,
+        "name": "v1_snapshot_deflate_frame",
+        "payload_json": {
+          "epoch": "e1",
+          "records": [
+            {
+              "ask_cents": 10004,
+              "bid_cents": 10000,
+              "kind": "quote",
+              "last_cents": 10002,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM000",
+              "ts_ms": 1700000000000,
+              "volume": 1000
+            },
+            {
+              "ask_cents": 10029,
+              "bid_cents": 10025,
+              "kind": "quote",
+              "last_cents": 10027,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM001",
+              "ts_ms": 1700000000000,
+              "volume": 1010
+            },
+            {
+              "ask_cents": 10054,
+              "bid_cents": 10050,
+              "kind": "quote",
+              "last_cents": 10052,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM002",
+              "ts_ms": 1700000000000,
+              "volume": 1020
+            },
+            {
+              "ask_cents": 10079,
+              "bid_cents": 10075,
+              "kind": "quote",
+              "last_cents": 10077,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM003",
+              "ts_ms": 1700000000000,
+              "volume": 1030
+            },
+            {
+              "ask_cents": 10104,
+              "bid_cents": 10100,
+              "kind": "quote",
+              "last_cents": 10102,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM004",
+              "ts_ms": 1700000000000,
+              "volume": 1040
+            },
+            {
+              "ask_cents": 10129,
+              "bid_cents": 10125,
+              "kind": "quote",
+              "last_cents": 10127,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM005",
+              "ts_ms": 1700000000000,
+              "volume": 1050
+            },
+            {
+              "ask_cents": 10154,
+              "bid_cents": 10150,
+              "kind": "quote",
+              "last_cents": 10152,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM006",
+              "ts_ms": 1700000000000,
+              "volume": 1060
+            },
+            {
+              "ask_cents": 10179,
+              "bid_cents": 10175,
+              "kind": "quote",
+              "last_cents": 10177,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM007",
+              "ts_ms": 1700000000000,
+              "volume": 1070
+            }
+          ],
+          "resource": "quotes",
+          "revision": 0
+        },
+        "stream_op_id": "4"
+      },
+      {
+        "compression_mode": "deflate-stream",
+        "name": "v1_stream_deflate_snapshot_and_delta_pair",
+        "patch_encoded_hex": "575302051a0501130002653100010101010101003f060606646402",
+        "patch_json": {
+          "base_revision": 0,
+          "end_revision": 1,
+          "epoch": "e1",
+          "ops": [
+            {
+              "key": "SYM000",
+              "revision": 1,
+              "value": {
+                "ask_cents": 10007,
+                "bid_cents": 10003,
+                "kind": "quote",
+                "last_cents": 10005,
+                "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+                "seq": 1,
+                "symbol": "SYM000",
+                "ts_ms": 1700000000050,
+                "volume": 1050
+              }
+            }
+          ],
+          "resource": "quotes"
+        },
+        "snapshot_encoded_hex": "575302040605005462604a3564e06060645830879183e5057bc385a9fff71802f98c8c9740229f9044985ae60245fe2089306f0389b4712044585e8044262089b0ce9a0714998524c2760624b2044984fd1f48641d5c04000000ffff",
+        "snapshot_json": {
+          "epoch": "e1",
+          "records": [
+            {
+              "ask_cents": 10004,
+              "bid_cents": 10000,
+              "kind": "quote",
+              "last_cents": 10002,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM000",
+              "ts_ms": 1700000000000,
+              "volume": 1000
+            },
+            {
+              "ask_cents": 10029,
+              "bid_cents": 10025,
+              "kind": "quote",
+              "last_cents": 10027,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM001",
+              "ts_ms": 1700000000000,
+              "volume": 1010
+            },
+            {
+              "ask_cents": 10054,
+              "bid_cents": 10050,
+              "kind": "quote",
+              "last_cents": 10052,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM002",
+              "ts_ms": 1700000000000,
+              "volume": 1020
+            },
+            {
+              "ask_cents": 10079,
+              "bid_cents": 10075,
+              "kind": "quote",
+              "last_cents": 10077,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM003",
+              "ts_ms": 1700000000000,
+              "volume": 1030
+            },
+            {
+              "ask_cents": 10104,
+              "bid_cents": 10100,
+              "kind": "quote",
+              "last_cents": 10102,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM004",
+              "ts_ms": 1700000000000,
+              "volume": 1040
+            },
+            {
+              "ask_cents": 10129,
+              "bid_cents": 10125,
+              "kind": "quote",
+              "last_cents": 10127,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM005",
+              "ts_ms": 1700000000000,
+              "volume": 1050
+            },
+            {
+              "ask_cents": 10154,
+              "bid_cents": 10150,
+              "kind": "quote",
+              "last_cents": 10152,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM006",
+              "ts_ms": 1700000000000,
+              "volume": 1060
+            },
+            {
+              "ask_cents": 10179,
+              "bid_cents": 10175,
+              "kind": "quote",
+              "last_cents": 10177,
+              "note": "WSP_PHASE0_FIXED_QUOTE_RECORD_PAD_001",
+              "seq": 0,
+              "symbol": "SYM007",
+              "ts_ms": 1700000000000,
+              "volume": 1070
+            }
+          ],
+          "resource": "quotes",
+          "revision": 0
+        },
+        "stream_op_id": "5"
+      },
+      {
+        "encoded_hex": "57530208130900012a2a096772656173652d7631350b7665632d76312d6f702d310b706c6163655f6f7264657208020964656c74615f71747904050673796d626f6c0605504f53303000",
+        "epoch_seq": "0",
+        "extensions": [
+          {
+            "id": 10794,
+            "value_hex": "6772656173652d7631"
+          }
+        ],
+        "flags": 19,
+        "msg_type": 8,
+        "name": "v1_invoke_with_optional_ext",
+        "payload_json": {
+          "action": "place_order",
+          "inject_fault": null,
+          "operation_id": "vec-v1-op-1",
+          "payload": {
+            "delta_qty": 5,
+            "symbol": "POS00"
+          }
+        },
+        "stream_op_id": "9"
+      },
+      {
+        "encoded_hex": "575302103201000d0bfbd095ffbc31000103616263573cd8ea4359c64414fa228487b392f7",
+        "epoch_seq": "0",
+        "flags": 50,
+        "mac_params": {
+          "auth_epoch": 7,
+          "direction": 1,
+          "key_hex": "4242424242424242424242424242424242424242424242424242424242424242",
+          "session_id": "00112233445566778899aabbccddeeff"
+        },
+        "msg_type": 16,
+        "name": "v1_heartbeat_with_mac",
+        "payload_json": {
+          "cursor_digest": "abc",
+          "is_pong": false,
+          "sent_ms": 1700000000123,
+          "seq": 11
+        },
+        "stream_op_id": "1"
+      }
+    ],
+    "protocol": "wsp/1",
+    "wire_version": 2
+  },
   "wire_version": 1
 }

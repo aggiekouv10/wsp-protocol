@@ -1,0 +1,12 @@
+[package]
+name = "wsp-wire"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency no_std hardened wsp/1 wire framing and compact quote delta codec"
+
+[features]
+default = ["std"]
+std = ["wsp-varint/std"]
+
+[dependencies]
+wsp-varint = { path = "../wsp-varint", default-features = false, features = ["alloc"] }
