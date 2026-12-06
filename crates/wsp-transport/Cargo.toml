@@ -4,7 +4,6 @@ version = "1.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/aggiekouv10/wsp-protocol"
-homepage = "https://github.com/aggiekouv10/wsp-protocol"
 description = "WSP-TP: Post-Quantum, Erasure-Coded, GDVC Congestion-Controlled UDP Transport Protocol"
 
 [dependencies]

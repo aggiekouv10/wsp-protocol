@@ -16,7 +16,6 @@ version = "1.1.0"
 edition = "2021"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/aggiekouv10/wsp-protocol"
-homepage = "https://github.com/aggiekouv10/wsp-protocol"
 description = "WSP-TP & WSP/1: Post-Quantum, Erasure-Coded Transport Protocol, Universal HTTP/AI Bridge, and 32-Export C-ABI"
 keywords = ["quic", "transport", "post-quantum", "fec", "ai-streaming"]
 categories = ["network-programming", "cryptography", "compression"]

@@ -252,9 +252,10 @@ fn test_differential_compression_zero_expansion_256_cases() {
                 3 => {
                     // smooth 16-bit numeric ramp
                     let mut v = 1000i16;
-                    for chunk in input.chunks_exact_mut(2) {
+                    let even_len = input.len() & !1;
+                    for i in (0..even_len).step_by(2) {
                         v = v.wrapping_add(rng.gen_range(-4..=4));
-                        chunk.copy_from_slice(&v.to_le_bytes());
+                        input[i..i + 2].copy_from_slice(&v.to_le_bytes());
                     }
                 }
                 4 => {
