@@ -167,7 +167,9 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2t64 libgbm1 libatk-bridge2.0-0 || \
             sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnss3 libasound2 libgbm1 libatk-bridge2.0-0
-          npm --prefix helium-browser ci --ignore-scripts=false || npm install --no-save electron
+          npm --prefix helium-browser ci --ignore-scripts=false
+          node helium-browser/node_modules/electron/install.js
+          test -x helium-browser/node_modules/electron/dist/electron
 
       - name: Export A4 Landscape vector PDF pitch deck via headless Electron
         shell: bash
