@@ -1,9 +1,11 @@
 [package]
 name = "wsp-sec"
-version = "0.1.0"
+version = "1.1.0"
 edition = "2021"
-description = "Zero-dependency, #![forbid(unsafe_code)], #![no_std] zero-trust security primitives for WSP"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/aggiekouv10/wsp-protocol"
+homepage = "https://github.com/aggiekouv10/wsp-protocol"
+description = "Zero-dependency, #![forbid(unsafe_code)], #![no_std] zero-trust security primitives and KMS epoch policy for WSP"
 
 [features]
 default = ["std"]

@@ -1992,7 +1992,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "wsp"
-version = "1.0.2"
+version = "1.1.0"
 dependencies = [
  "aws-lc-rs",
  "axum",
@@ -2034,19 +2034,19 @@ dependencies = [
 
 [[package]]
 name = "wsp-compress"
-version = "0.1.0"
+version = "1.1.0"
 
 [[package]]
 name = "wsp-scheduler"
-version = "0.1.0"
+version = "1.1.0"
 
 [[package]]
 name = "wsp-sec"
-version = "0.1.0"
+version = "1.1.0"
 
 [[package]]
 name = "wsp-transport"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "aws-lc-rs",
  "fips204",
@@ -2063,11 +2063,11 @@ dependencies = [
 
 [[package]]
 name = "wsp-varint"
-version = "0.1.0"
+version = "1.1.0"
 
 [[package]]
 name = "wsp-wire"
-version = "0.1.0"
+version = "1.1.0"
 dependencies = [
  "wsp-varint",
 ]

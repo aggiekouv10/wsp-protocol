@@ -1,3 +1,3 @@
-module github.com/wsp-protocol/wsp-go
+module github.com/aggiekouv10/wsp-protocol/sdk/go
 
 go 1.21

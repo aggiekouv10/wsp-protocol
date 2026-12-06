@@ -50,7 +50,10 @@ cargo audit
 To eliminate initial-window bias when comparing against RFC 9002 QUIC v1 (`quinn`), inspect and run the **strictly matched `IW = 10` (`12,000 B`)** benchmark inside [`tests/ide_frontier_proof.rs`](tests/ide_frontier_proof.rs):
 
 ```bash
-# Strictly matched IW10 vs quinn QUIC v1 + 4 AI-IDE breakthroughs + 50B checks
+# Production conformance (102-case differential compression, 32 concurrent PQ clients, 4-profile matched IW=10 WAN vs quinn, single-core microbenchmarks)
+cargo test --release --test production_conformance_and_bench -- --nocapture --test-threads=1
+
+# Strictly matched IW10 vs quinn QUIC v1 + 4 AI-IDE protocol suites
 cargo test --release --test ide_frontier_proof -- --nocapture
 
 # Full 7-section WSP-TP vs quinn QUIC v1 + real h3 HTTP/3+SSE benchmark

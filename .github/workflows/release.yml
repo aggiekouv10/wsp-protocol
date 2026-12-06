@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: write
+  packages: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -149,6 +150,59 @@ jobs:
           name: release-sdks
           path: release-assets/*
           retention-days: 7
+
+  publish-packages:
+    name: Publish Docker Image (GHCR) & GitHub Packages (npm + NuGet)
+    needs: [build-sdks]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to GitHub Container Registry (ghcr.io)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push production container image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+            ghcr.io/${{ github.repository }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          registry-url: "https://npm.pkg.github.com"
+
+      - name: Publish @aggiekouv10/wsp-sdk to GitHub Packages npm
+        shell: bash
+        working-directory: sdk/ts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node ./minify-sdk.mjs
+          npm publish --registry=https://npm.pkg.github.com || echo "Version already published"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish Wsp.Protocol.Sdk to GitHub Packages NuGet
+        shell: bash
+        run: |
+          dotnet pack sdk/csharp/Wsp.Sdk.csproj -c Release -o nupkg-out
+          dotnet nuget push "nupkg-out/*.nupkg" --api-key "${{ secrets.GITHUB_TOKEN }}" --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --skip-duplicate
 
   build-browser:
     name: Package WSP Desktop Browser (${{ matrix.label }})

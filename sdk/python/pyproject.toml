@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wsp-protocol"
-version = "1.0.0"
-description = "Zero-dependency Python 3 ctypes SDK for the WSP (wsp/1) native C-ABI and Post-Quantum QUIC client"
+version = "1.1.0"
+description = "Zero-dependency Python 3 ctypes SDK for the WSP-TP and WSP/1 native C-ABI v1.3 (32 exports)"
 readme = "README.md"
 license = { text = "MIT OR Apache-2.0" }
 requires-python = ">=3.9"
@@ -38,9 +38,10 @@ classifiers = [
 dependencies = []
 
 [project.urls]
-Homepage = "https://github.com/wsp-protocol/wsp"
-Documentation = "https://github.com/wsp-protocol/wsp/tree/main/sdk"
-Repository = "https://github.com/wsp-protocol/wsp"
+Homepage = "https://github.com/aggiekouv10/wsp-protocol"
+Documentation = "https://github.com/aggiekouv10/wsp-protocol/tree/main/sdk"
+Repository = "https://github.com/aggiekouv10/wsp-protocol"
+Issues = "https://github.com/aggiekouv10/wsp-protocol/issues"
 
 [tool.setuptools]
 py-modules = ["wsp_sdk"]

@@ -59,4 +59,4 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --release -p wsp-compress -p wsp-sec -p wsp-transport
-          cargo test --release --test post_quantum_tests --test challenger_security_tests --test formal_model_checker --test kms_chaos_and_stress_proof --test google_scale_chaos_proof --test ai_unified_agents_proof --test mass_adoption_proof
+          cargo test --release --test post_quantum_tests --test challenger_security_tests --test formal_model_checker --test kms_chaos_and_stress_proof --test google_scale_chaos_proof --test ai_unified_agents_proof --test mass_adoption_proof --test production_conformance_and_bench

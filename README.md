@@ -2,16 +2,16 @@
 
 # WSP-TP (`wsp-transport`) & WSP/1
 
-### Post-Quantum, Zero-Drop, Erasure-Coded Transport Protocol & Universal HTTP / AI-Streaming Replacement
+**Post-Quantum, Erasure-Coded Transport Protocol, HTTP/AI Edge Tunnel, and 14-Language C-ABI v1.3 Runtime**
 
 [![CI](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/ci.yml/badge.svg)](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/ci.yml)
 [![Security Audit](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/security.yml/badge.svg)](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/security.yml)
 [![Release](https://img.shields.io/github/v/release/aggiekouv10/wsp-protocol?style=flat-square&color=0ea5e9)](https://github.com/aggiekouv10/wsp-protocol/releases/latest)
-[![Safety](https://img.shields.io/badge/unsafe__code-forbid%20(6%2F6%20crates)-10b981?style=flat-square)](#security--formal-verification)
-[![Post-Quantum](https://img.shields.io/badge/Post--Quantum-FIPS%20203%20ML--KEM--768%20%2B%20FIPS%20204%20ML--DSA--65-6366f1?style=flat-square)](#security--formal-verification)
+[![Go Reference](https://pkg.go.dev/badge/github.com/aggiekouv10/wsp-protocol/sdk/go.svg)](https://pkg.go.dev/github.com/aggiekouv10/wsp-protocol/sdk/go)
+[![Safety](https://img.shields.io/badge/unsafe__code-forbid%20(6%2F6%20crates)-10b981?style=flat-square)](#security--current-limitations)
 [![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-f59e0b?style=flat-square)](LICENSE)
 
-[**Download Latest Release**](https://github.com/aggiekouv10/wsp-protocol/releases/latest) · [**60-Second Quickstart**](#60-second-quickstart) · [**14-Language SDKs**](sdk/README.md) · [**Auditor's Guide**](AUDIT_GUIDE.md) · [**Formal Specs**](docs/formal/) · [**Security Policy**](SECURITY.md)
+[**Benchmarks**](#benchmarks) · [**Install**](#install) · [**Quickstart**](#quickstart) · [**14-Language SDKs**](#multi-language-sdks) · [**Auditor's Guide**](AUDIT_GUIDE.md) · [**Formal Specs**](docs/formal/)
 
 </div>
 
@@ -19,25 +19,122 @@
 
 ## Overview
 
-**WSP-TP** is a greenfield, **`#![forbid(unsafe_code)]`** Rust transport protocol, **universal HTTP/gRPC/SSE/WebSocket drop-in replacement**, and **32-export C-ABI v1.3 native library** built to eliminate the structural bottlenecks of TCP, HTTP/2, HTTP/3, QUIC v1, and SSE:
+`wsp-protocol` implements **WSP-TP**, a memory-safe (`#![forbid(unsafe_code)]` across all 6 core crates) Rust transport protocol and **WSP/1** binary wire runtime designed for high-loss wireless WANs, low-latency LLM/agent token streaming, and drop-in HTTP/TCP acceleration:
 
-- **Zero-Drop Connection Immortality (`ImmortalSessionMesh` + `WIT2` KMS Tickets):** Predictive 2-state HMM blackout detection (`PredictiveMultipathBlackoutOracle`) triggers Make-Before-Break dual-path mirroring across primary/backup UDP and zero-downgrade **Post-Quantum encrypted TCP fallback** (`X25519 + ML-KEM-768 + AES-256-GCM`). Stateless AEAD-sealed `WIT2` tickets with rolling KMS key rotation (`ImmortalKeyRing`) resume active sessions seamlessly across server pod crashes.
-- **Zero-RTT-Wait Erasure Recovery:** Systematic **Cauchy GF(256) FEC**, **HM-BFEC**, and **SW-RLNC** reconstruct lost packets in zero extra RTTs rather than stalling for 1–2 RTTs on wireless/5G drops.
-- **Full Post-Quantum & AI Privacy Stack:** 1-RTT hybrid **`X25519 + NIST FIPS 203 ML-KEM-768`**, **`NIST FIPS 204 ML-DSA-65`** server identity authentication, continuous **`PqDoubleRatchet`** 1-step quantum self-healing, and **`PrivacyShaper`** (Padmé-Geodesic length quantization + $\varepsilon$-DP Laplace timing jitter defending against token-length side channels).
-- **Built for AI IDEs, Autonomous Agents & Universal HTTP:** 4-lane preemptive **`UnifiedAgentMux`** (16–32 concurrent agents over one PQ connection with zero HoL blocking), **`ContextMerkleDeltaCodec`** (Gear CDC + KV-block wire cache), 12-byte Lane-0 **`CancelEpoch`**, **`ZipfBpeRansCodec`**, **`LzRansSuperCodec`** (4-mode MDL beating DEFLATE across all 4 data classes), and **`UniversalHttpBridge`** (64-header semantic framing with built-in HTTP request smuggling & CRLF rejection).
+- **Hybrid Post-Quantum Cryptography:** 1-RTT `X25519 + NIST FIPS 203 ML-KEM-768` key exchange, `NIST FIPS 204 ML-DSA-65` server authentication, `AES-256-GCM` / `ChaCha20-Poly1305` packet AEAD, optional continuous `PqDoubleRatchet` re-keying, and zero-downgrade PQ-encrypted TCP fallback when UDP is blocked.
+- **Zero-Extra-RTT Erasure Recovery:** Systematic Cauchy GF(256) FEC (`k, r` configurable) and sliding-window RLNC (`SW-RLNC`) recover packet loss inline without waiting 1–2 RTTs for ARQ retransmission, trading bounded parity overhead for lower tail latency on lossy links.
+- **Session Continuity & Failover (`ImmortalSessionMesh` + `WIT2`):** 2-state HMM path-loss detector (`PredictiveMultipathBlackoutOracle`) mirrors traffic onto backup UDP or PQ-TCP paths before hard cuts; stateless 100-byte AEAD `WIT2` tickets with rolling KMS key rings (`ImmortalKeyRing`) resume sessions across backend restarts.
+- **AI Streaming & HTTP/1.1–3 Bridge:** Preemptive 4-lane multiplexing (`UnifiedAgentMux`), Gear-CDC incremental context delta coding (`ContextMerkleDeltaCodec`), 12-byte Lane-0 cancellation (`CancelEpoch`), 4-mode MDL compression (`LzRansSuperCodec`), Padmé-Geodesic + ε-DP traffic shaping (`PrivacyShaper`), and strict HTTP framing with `CL.TE`/`TE.CL`/CRLF smuggling rejection (`UniversalHttpBridge`).
 
 ---
 
-## Install Production Builds
+## Benchmarks
 
-Pre-built production archives with SHA-256 checksums (`SHA256SUMS.txt`) are published on [**GitHub Releases**](https://github.com/aggiekouv10/wsp-protocol/releases/latest) for **Linux x64**, **macOS (Apple Silicon & Intel)**, and **Windows x64**:
+All results below were measured locally on a single machine with real OS sockets (`127.0.0.1`) routed through a deterministic seeded `UdpImpairmentProxy`.
 
-- **CLI + Native C-ABI Library (`wsp` + `libwsp` / `wsp.dll` + `wsp.h`):** `wsp-{linux-x64,macos-arm64,macos-x64}.tar.gz` / `wsp-windows-x64.zip`
-- **Desktop Browser (`WSP`):** `WSP-Browser-{linux-x64,macos-arm64,macos-x64}.tar.gz` / `WSP-Browser-windows-x64.zip`
-- **Packaged SDKs:** Python wheel (`wsp_protocol-*.whl`), npm/ESM (`wsp-protocol-sdk-*.tgz`), Java 22 Panama JAR (`wsp-sdk-*.jar`), C#/.NET NuGet (`Wsp.Protocol.Sdk.*.nupkg`), plus Go, C99, C++20, Kotlin, Swift, Dart/Flutter, Zig, Ruby, and PHP in [`sdk/`](sdk/).
+- **Environment:** Intel Core i9-14900K (32 logical threads), Windows 11 x64 (`10.0.26300`), `rustc 1.91.1 (ed61e7d7e)`, `--release`
+- **Reproduce all tables below in ~9 seconds:**
+  ```bash
+  cargo test --release --test production_conformance_and_bench -- --nocapture --test-threads=1
+  ```
 
-### Build From Source (Rust Stable)
+### 1. Matched-IW10 WAN Matrix: `WSP-TP` vs `quinn` QUIC v1
 
+To remove initial-congestion-window bias, both `WSP-TP` (`WspTpConfig::fair_iw10()`) and `quinn 0.11` QUIC v1 start at the RFC 9002 initial window (`IW = 10`, `12,000 B`) and transfer the exact same **96 KB** burst (`120 × 800 B` messages) over the same seeded impairment proxy.
+
+| Network Profile | `WSP-TP` Wall | `quinn` QUIC Wall | Speedup | `WSP-TP` p50 / p95 / p99 | `quinn` p50 / p95 / p99 | p99 Ratio | Goodput (`WSP` vs `QUIC`) | Wire Bytes (`WSP` vs `QUIC`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **30 ms RTT, 0% loss** (Clean WAN) | **184.7 ms** | 217.7 ms | **1.18×** | 61.5 / 62.0 / **62.0 ms** | 139.8 / 186.5 / 217.5 ms | **3.51×** | **4.16** vs 3.53 Mbps | `100.4 KB` vs `100.8 KB` |
+| **50 ms RTT, 1% loss** (Wi-Fi) | **410.0 ms** | 929.6 ms | **2.27×** | 61.6 / 123.6 / **285.8 ms** | 496.1 / 898.8 / 929.4 ms | **3.25×** | **1.87** vs 0.83 Mbps | `181.6 KB` vs `106.4 KB` |
+| **100 ms RTT, 3% burst** (Mobile 5G) | **373.4 ms** | 898.7 ms | **2.41×** | 124.2 / 124.7 / **124.8 ms** | 529.2 / 898.6 / 898.6 ms | **7.20×** | **2.06** vs 0.85 Mbps | `131.9 KB` vs `126.6 KB` |
+| **100 ms RTT, 5% burst** (Congested) | **372.1 ms** | 2,399.2 ms | **6.45×** | 123.6 / 124.4 / **247.2 ms** | 1,112.4 / 2,276.1 / 2,399.0 ms | **9.70×** | **2.06** vs 0.32 Mbps | `155.9 KB` vs `115.0 KB` |
+
+> **Bandwidth vs. Latency Trade-off:** On the 0% loss profile, FEC is off and wire usage matches `quinn` (`100.4 KB` vs `100.8 KB`). On 1%–5% lossy links, `WSP-TP` emits proactive Cauchy GF(256) repair shards (`+4%` to `+71%` wire bytes depending on loss hint) in exchange for `2.27×–6.45×` faster burst completion and `3.25×–9.70×` lower p99 latency.
+
+### 2. Single-Core Release Microbenchmarks
+
+Measured single-threaded (`--release --test-threads=1`, `std::hint::black_box`):
+
+| Operation | Measured Throughput / Latency | Notes |
+|---|---:|---|
+| **AES-256-GCM Packet Seal + Open** (`1,200 B` payload) | **35.82 Gbps** (`268 ns`/roundtrip) | Full `PacketHeader` AAD + encrypt + decrypt |
+| **Cauchy GF(256) FEC Encode** (`k=8, r=2, 1,200 B`) | **2,940.8 MiB/s** | Systematic repair-shard generation |
+| **Cauchy GF(256) FEC Reconstruct** (`2` lost shards) | **2,035.9 MiB/s** | Full Gaussian inversion + shard recovery |
+| **1-RTT Hybrid PQ Handshake** (`X25519 + ML-KEM-768`) | **228.2 µs** / handshake | Combined client `initiate` + server + `finish` |
+| **`PqDoubleRatchet` Epoch Step** (`X25519 + ML-KEM-768`) | **307.2 µs** / epoch | Full PQ re-encapsulation encrypt + decrypt |
+| **`AiTokenBatch` Coalesced Encode** (`32` tokens/pkt) | **408.95M tokens/sec** | Zero-allocation scratch buffer path |
+| **`ContextMerkleDelta` Incremental Turn** (`32 KiB` file) | **254.3 MiB/s** | Gear CDC chunking + encode + decode roundtrip |
+
+### 3. AI Token Streaming, Compression & Multi-Flow Fairness
+
+Reproducible via `cargo test --release --test wsp_transport_vs_quic --test hyper_frontier_proof --test google_scale_chaos_proof -- --nocapture`:
+
+| Workload | `WSP-TP` | Baseline | Measured Delta |
+|---|---:|---:|---|
+| **Live 250-Token AI Stream (30 ms, 0% loss)** | Binary `AiTokenFrame` | `quinn` + `h3` HTTP/3 SSE | **3.94× faster** · **90.5% fewer wire bytes** |
+| **Live 250-Token AI Stream (100 ms, 3% burst)** | Binary `AiTokenFrame` + FEC | `quinn` + `h3` HTTP/3 SSE | **4.04× faster** · **85.4% fewer wire bytes** |
+| **Compression (`LzRansSuperCodec` vs DEFLATE)** | 4-mode MDL (Raw / rANS / Delta-rANS / LZ-rANS) | `flate2` DEFLATE (level 6) | **+28.3%** logprobs · **+25.6%** deltas · **+3.4%** JSON · **0 B** random expansion |
+| **8-Flow Competing Bottleneck (100 Mbps, 30 ms)** | `GDVC` JFI = **0.9996** (`96.6%` link util) | BBR `0.4838` · CUBIC `0.9093` | Converges without bufferbloat collapse |
+| **32 Concurrent Live PQ Clients (1 Server)** | **320 isolated RPCs** | Single `WspTpServer` | **27.5 ms** total wall time, `0` cross-client leaks |
+
+### 4. Conformance, Chaos & Formal Verification
+
+| Suite | What It Verifies | Command |
+|---|---|---|
+| **Differential & Concurrency** | 102 compression cases (`0 B..32 KiB × 6` regimes, zero expansion `<= raw + 1 B`), 32 live concurrent PQ clients, 4-profile WAN matrix | `cargo test --release --test production_conformance_and_bench -- --nocapture` |
+| **Formal Model Checker** | 200,000 BFS states, 2,080,700 transitions, `0` invariant violations, `6/6` negative security mutants caught + ProVerif/Tamarin specs in [`docs/formal/`](docs/formal/) | `cargo test --release --test formal_model_checker -- --nocapture` |
+| **Live Network Chaos & HTTP** | Hard UDP cut → PQ-TCP failover (`0` drops), Pod A crash → Pod B `WIT2` resume, 30% dup storm, 500 ms blackout, `8/8` HTTP/gRPC/WS lossless, `5/5` smuggling attacks blocked | `cargo test --release --test google_scale_chaos_proof -- --nocapture` |
+| **KMS Rolling Rotation & Swarm** | Live `kid 1→2→3` key rotation under chaos, `6/6` post-revocation replays rejected, 32-agent preemptive mux (`0` HoL stalls) | `cargo test --release --test kms_chaos_and_stress_proof -- --nocapture` |
+
+---
+
+## Install
+
+### One-Line Verified Binary Installer (SHA-256 Checked)
+
+**Linux / macOS:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/aggiekouv10/wsp-protocol/main/packaging/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/aggiekouv10/wsp-protocol/main/packaging/install.ps1 | iex
+```
+
+### Docker (GitHub Container Registry)
+
+```bash
+docker run --rm ghcr.io/aggiekouv10/wsp-protocol:latest doctor
+```
+
+### Homebrew (macOS / Linux)
+
+```bash
+brew install --formula https://raw.githubusercontent.com/aggiekouv10/wsp-protocol/main/packaging/homebrew/wsp.rb
+```
+
+### Go Module (`pkg.go.dev`)
+
+```bash
+go get github.com/aggiekouv10/wsp-protocol/sdk/go@v1.1.0
+```
+
+### GitHub Packages (TypeScript/ESM npm & C#/.NET NuGet)
+
+```bash
+# TypeScript / JavaScript ESM (@aggiekouv10/wsp-sdk)
+npm install @aggiekouv10/wsp-sdk --registry=https://npm.pkg.github.com
+
+# C# / .NET 8 (Wsp.Protocol.Sdk)
+dotnet add package Wsp.Protocol.Sdk --source https://nuget.pkg.github.com/aggiekouv10/index.json
+```
+
+### Pre-Built Archives & Source Build
+
+Pre-built tarballs/zips with `SHA256SUMS.txt` (CLI, `libwsp` C-ABI shared library + `wsp.h`, Python wheel, Java 22 Panama JAR, and desktop browser bundles) are published on [**GitHub Releases**](https://github.com/aggiekouv10/wsp-protocol/releases/latest).
+
+To build from source (Rust stable):
 ```bash
 git clone https://github.com/aggiekouv10/wsp-protocol.git
 cd wsp-protocol
@@ -46,23 +143,41 @@ cargo build --release
 
 ---
 
-## 60-Second Quickstart
+## Quickstart
 
-Drop `wsp` in front of any existing HTTP, REST, gRPC, WebSocket, or OpenAI-compatible AI stack with **zero application rewrites**:
+Drop `wsp` in front of an existing HTTP, REST, gRPC, WebSocket, or OpenAI-compatible backend without changing application code:
 
 ```bash
-# 1. Run built-in Post-Quantum, Codec, Privacy, Kalman, and Shannon self-diagnostics
+# 1. Run built-in PQ crypto, codec, privacy shaper, and Kalman RTT self-checks
 wsp doctor
 
-# 2. Accelerate ANY existing HTTP / REST / gRPC / TCP service (UDP + PQ-TCP fallback)
+# 2. Tunnel an existing HTTP / gRPC / TCP service over WSP-TP (with automatic PQ-TCP fallback)
 # Server edge:
 wsp serve --listen 0.0.0.0:4430 --tcp-fallback 0.0.0.0:4431 --upstream 127.0.0.1:8000
-# Client edge (point any unmodified client to 127.0.0.1:9000):
+# Client edge (point any unmodified client at 127.0.0.1:9000):
 wsp tunnel --listen 127.0.0.1:9000 --remote <host>:4430 --tcp-fallback <host>:4431
 
-# 3. Drop-in OpenAI `/v1/chat/completions` SSE gateway with Whisper-Leak protection
+# 3. Run a drop-in OpenAI `/v1/chat/completions` SSE gateway with Padme + eps-DP privacy shaping
 wsp ai-gateway --listen 127.0.0.1:11434 --remote local --privacy-shaper
 ```
+
+---
+
+## Multi-Language SDKs
+
+All 14 SDKs share the canonical **32-export C-ABI v1.3** (`0x00010003`, [`sdk/c/wsp.h`](sdk/c/wsp.h)) or zero-dependency native wire implementations verified against [`vectors/wire_vectors.json`](vectors/wire_vectors.json). See [`sdk/README.md`](sdk/README.md).
+
+| Language | Path | Binding | Measured Codec / ABI Throughput |
+|---|---|---|---|
+| **Rust** | [`crates/wsp-transport/`](crates/wsp-transport/) | Native `#![forbid(unsafe_code)]` | `408.95M` coalesced tok/s (`AiTokenBatch`) |
+| **Go** | [`sdk/go/`](sdk/go/) | Pure-Go zero-alloc (`0 B/op`) | `92.0M` `AiToken` enc/s · `344.5M` `PrivacyUnpad`/s |
+| **C++20** | [`sdk/cpp/`](sdk/cpp/) | Header-only RAII → `libwsp` | `11.62M` `AiToken` roundtrips/s (`/W4 /WX`) |
+| **C# / .NET 8** | [`sdk/csharp/`](sdk/csharp/) | `Span<byte>` + `stackalloc` P/Invoke | `8.51M` `AiToken` roundtrips/s · `45.9 MB/s` `SuperCodec` |
+| **Java 22 Panama** | [`sdk/java/`](sdk/java/) | Zero-JNI `MemorySegment` FFM | `7.64M` `AiToken` roundtrips/s · `47.1 MB/s` `SuperCodec` |
+| **TypeScript / JS** | [`sdk/ts/`](sdk/ts/) | Zero-dep ESM (`33.47 KiB` gzip) | `31.30M` `CancelEpoch`/s · `1.44M` `AiToken`/s |
+| **Python 3** | [`sdk/python/`](sdk/python/) | Zero-dep `ctypes` → `libwsp` | Full C-ABI v1.3 + live PQ UDP verified in CI |
+| **C99** | [`sdk/c/wsp.h`](sdk/c/wsp.h) | Canonical 32-export C header | 32/32 parity with [`src/ffi.rs`](src/ffi.rs) |
+| **Kotlin · Swift · Dart · Zig · Ruby · PHP** | [`sdk/`](sdk/) | Native FFI / C-Interop bindings | 32/32 C-ABI v1.3 parity (SwiftPM verified on macOS CI) |
 
 ---
 
@@ -70,9 +185,9 @@ wsp ai-gateway --listen 127.0.0.1:11434 --remote local --privacy-shaper
 
 ```mermaid
 flowchart LR
-    subgraph Apps["Unmodified HTTP Apps, AI IDEs & 14-Language SDKs"]
+    subgraph Apps["HTTP Services, AI IDEs & 14-Language SDKs"]
         HTTP["HTTP/1.1 · HTTP/2 · REST · gRPC · WebSocket"] --> Bridge["UniversalHttpBridge\n(64-Header Dict + Smuggling Guard)"]
-        AI["OpenAI SDK · Cursor · Antigravity · Multi-Agent Swarms"] --> Mux["UnifiedAgentMux\n(4-Lane Preemptive + ContextMerkleDelta + 12B CancelEpoch)"]
+        AI["OpenAI SDK · AI IDEs · Multi-Agent Swarms"] --> Mux["UnifiedAgentMux\n(4-Lane Preemptive + ContextMerkleDelta + 12B CancelEpoch)"]
     end
 
     subgraph Core["WSP-TP Safe-Rust Core (#![forbid(unsafe_code)])"]
@@ -82,10 +197,10 @@ flowchart LR
         Crypto --> Wire["Cauchy GF(256) FEC · SW-RLNC\n+ KalmanPade RTT · H-GDVC"]
     end
 
-    subgraph Mesh["Zero-Drop ImmortalSessionMesh"]
+    subgraph Mesh["ImmortalSessionMesh"]
         Wire --> Oracle["PredictiveMultipathBlackoutOracle\n(2-State HMM Make-Before-Break)"]
         Oracle -->|Primary / Backup| UDP["Native WSP-TP UDP"]
-        Oracle -->|Firewall Fallback| PQTCP["Zero-Downgrade PQ-Encrypted TCP\n(X25519 + ML-KEM-768 + AES-256-GCM)"]
+        Oracle -->|UDP Blocked| PQTCP["PQ-Encrypted TCP Fallback\n(X25519 + ML-KEM-768 + AES-256-GCM)"]
         UDP --> Exit["Edge Pod A / Stateless Pod B Failover\n(100B WIT2 AEAD Ticket)"]
         PQTCP --> Exit
     end
@@ -93,72 +208,30 @@ flowchart LR
 
 ---
 
-## Reproducible Benchmarks & Chaos Verification
+## Security & Current Limitations
 
-Every benchmark below is reproducible locally via `cargo test --release --test <suite> -- --nocapture` (see [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md)).
+- **Memory Safety:** `#![forbid(unsafe_code)]` is enforced on all 6 core crates (`wsp-varint`, `wsp-wire`, `wsp-compress`, `wsp-sec`, `wsp-scheduler`, `wsp-transport`). All FFI `unsafe` code is isolated to [`src/ffi.rs`](src/ffi.rs) behind null checks, explicit bounds checks, and `catch_unwind`.
+- **CI Gates:** Every push runs 23 cross-platform CI jobs (Linux, macOS arm64/x64, Windows) plus [`security.yml`](.github/workflows/security.yml) (`clippy --workspace --all-targets -- -D warnings`, `cargo audit`, formal BFS model checker, KMS chaos, and conformance tests).
+- **Current Limitations (Transparent Audit Scope):**
+  1. **No External Cryptographic Audit Yet:** Core primitives delegate to `ring`, `aws-lc-rs`, and `fips204`, and symbolic ProVerif/Tamarin models exist in [`docs/formal/`](docs/formal/), but independent third-party cryptographic review and external `proverif`/`tamarin-prover` runs remain open pre-Tier-1 gates.
+  2. **Simulated WAN Impairments:** Published WAN numbers run over real OS UDP/TCP sockets through deterministic local impairment proxies, not yet across multi-continent public ISP/5G shadow deployments.
+  3. **External KMS Distribution:** `ImmortalKeyRing` and `KmsEpochPolicy` handle multi-key rolling rotation and revocation in-process; production clusters should wire Vault/KMS/SPIFFE distribution into `rotate_cluster_key` / `revoke_cluster_keys_before`.
 
-### Head-to-Head vs `quinn` QUIC v1 & `h3` HTTP/3+SSE
-*(Paired through identical deterministic `UdpImpairmentProxy` including strictly matched RFC `IW = 10`)*
-
-| Scenario | `WSP-TP` | `quinn` QUIC v1 / `h3` SSE | Result |
-|---|---:|---:|---|
-| **Fair Matched `IW = 10` (`12,000 B`) — Clean 30 ms WAN** | **155.7 ms** wall · **52.7 ms** p99 | 205.8 ms wall · 205.6 ms p99 | **1.32× faster wall · 3.90× lower p99** |
-| **Fair Matched `IW = 10` (`12,000 B`) — 3% Burst-Loss 100 ms WAN** | **596.0 ms** wall · **351.8 ms** p99 | 2,876.0 ms wall · 2,875.8 ms p99 | **4.83× faster wall · 8.18× lower p99** |
-| **Live 250-Token AI Stream (Clean 30 ms WAN)** | Binary `AiTokenFrame` | Real `quinn + h3` SSE JSON | **3.94× faster · 90.5% fewer wire bytes** |
-| **Live 250-Token AI Stream (3% Burst-Loss 100 ms WAN)** | Binary `AiTokenFrame` + FEC | Real `quinn + h3` SSE JSON | **4.04× faster · 85.4% fewer wire bytes** |
-| **8-Flow Competing Bottleneck Fairness (100 Mbps, 30 ms)** | **`GDVC`: JFI = `0.9996`** (`96.6%` util) | BBR `0.4838` · CUBIC `0.9093` | **Near-ideal multi-flow fairness** |
-
-### Core Protocol, AI-IDE, Chaos & Formal Verification Highlights
-
-| Subsystem | Verified Capability | Reproduce Command |
-|---|---|---|
-| **Zero-Drop Mesh & KMS (`WIT2`)** | `50/50` hard UDP cut (`0` drops, `0.2 ms` failover), Pod A crash → Pod B resume (`1.3 ms`), live `kid 1→2→3` rotation (`6/6` post-revocation attacks blocked), `7/7` network torture pathologies | `cargo test --release --test google_scale_chaos_proof --test kms_chaos_and_stress_proof -- --nocapture` |
-| **Universal HTTP Bridge** | `8/8` HTTP/REST/HTML/Binary/SSE/gRPC/WebSocket/Range/CORS lossless (`91.20%` wire savings vs HTTP/1.1, `5/5` smuggling/CRLF attacks rejected) | `cargo test --release --test google_scale_chaos_proof -- --nocapture` |
-| **Unified Multi-Agent AI (`UnifiedAgentMux`)** | 16–32 concurrent agents on 1 PQ connection (`0` HoL stalls, `JFI = 1.0000`, `97.63%` wire savings), **`306.82M` tok/s** coalesced batch encode (`3.3 ns/tok`), **`0.373 ms`** 0-RTT resume | `cargo test --release --test ai_unified_agents_proof -- --nocapture` |
-| **AI-IDE Context & FIM** | `ContextMerkleDeltaCodec` (`98.00%` 20-turn savings), 12B `CancelEpoch` (`92.95%` stale-token waste cut), `ZipfBpeRansCodec` (`0.84 B/token`, `98.69%` smaller than SSE) | `cargo test --release --test ide_frontier_proof -- --nocapture` |
-| **Compression, Privacy & RTT** | `LzRansSuperCodec` beats DEFLATE on 4/4 regimes (`+28.29%` logprobs, `+25.60%` deltas, `+3.42%` JSON, `0 B` random expansion); `PrivacyShaper` (`-84.56%` MI); `KalmanPade` (`64.63×` better on Wi-Fi spikes) | `cargo test --release --test hyper_frontier_proof -- --nocapture` |
-| **Formal Model Checker** | **`200,000`** BFS states, **`2,080,700`** transitions, **`0`** counterexamples, **`6/6`** negative security mutants caught + ProVerif & Tamarin specs in [`docs/formal/`](docs/formal/) | `cargo test --release --test formal_model_checker -- --nocapture` |
-
----
-
-## Universal 14-Language SDKs (C-ABI v1.3 · `32` Exports · `0x00010003`)
-
-All 14 languages expose live `WSP-TP` UDP, `LzRansSuperCodec`, `PrivacyShaper`, `AiTokenFrame`, and `PqDoubleRatchet` via one shared library (`libwsp.so` / `libwsp.dylib` / `wsp.dll`). See [`sdk/README.md`](sdk/README.md).
-
-| Language | Directory | Binding | Live Measured Speed |
-|---|---|---|---|
-| **Rust** | [`crates/wsp-transport/`](crates/wsp-transport/) | Native `#![forbid(unsafe_code)]` | **`306.82M`** coalesced tok/s (`3.3 ns/tok`) |
-| **Go** | [`sdk/go/`](sdk/go/) | Pure-Go zero-alloc (`0 B/op`) | **`92.0M`** `AiToken` encode/s · **`344.5M`** `PrivacyUnpad`/s |
-| **C++20** | [`sdk/cpp/`](sdk/cpp/) | Header-only RAII → `libwsp` | **`11.62M`** `AiToken` roundtrips/s (`/W4 /WX`) |
-| **C# / .NET** | [`sdk/csharp/`](sdk/csharp/) | Safe `Span<byte>` + `stackalloc` P/Invoke | **`8.51M`** `AiToken` roundtrips/s · **`45.9 MB/s`** `SuperCodec` |
-| **Java 22+ Panama** | [`sdk/java/`](sdk/java/) | Zero-JNI `MemorySegment` FFM | **`7.64M`** `AiToken` roundtrips/s · **`47.1 MB/s`** `SuperCodec` |
-| **TypeScript / JS** | [`sdk/ts/`](sdk/ts/) | Zero-dep ESM (`33.47 KiB` gzip) | **`27.60M`** `CancelEpoch`/s · **`1.34M`** `AiToken`/s |
-| **Python 3** | [`sdk/python/`](sdk/python/) | Zero-dep `ctypes` → `libwsp` | Verified live ABI v1.3 + live PQ UDP echoes |
-| **C99** | [`sdk/c/wsp.h`](sdk/c/wsp.h) | Canonical 32-export header | Exact 32-to-32 parity with [`src/ffi.rs`](src/ffi.rs) |
-| **Kotlin · Swift · Dart · Zig · Ruby · PHP** | [`sdk/`](sdk/) | Native FFM / C-Interop / `dart:ffi` / `extern "c"` / Fiddle / `FFI::cdef` | Full **32/32** C-ABI v1.3 parity (SwiftPM verified on macOS CI) |
-
----
-
-## Security & Formal Verification
-
-- **`#![forbid(unsafe_code)]`** enforced across all 6 core crates (`crates/wsp-*`), with FFI pointer safety isolated inside `catch_unwind`-guarded [`src/ffi.rs`](src/ffi.rs).
-- **Zero Warnings & Zero CVEs:** Enforced continuously via [`.github/workflows/security.yml`](.github/workflows/security.yml) (`cargo clippy --workspace --all-targets -- -D warnings` + `cargo audit --file Cargo.lock`).
-- **Formal Specifications:** Symbolic models in [`docs/formal/wsp_tp_handshake_and_ratchet.pv`](docs/formal/wsp_tp_handshake_and_ratchet.pv) (ProVerif) and [`docs/formal/wsp_tp_immortal_kms.spthy`](docs/formal/wsp_tp_immortal_kms.spthy) (Tamarin) paired with [`tests/formal_model_checker.rs`](tests/formal_model_checker.rs).
-- **Audit Scope Disclosure:** All benchmarks execute on real OS sockets and deterministic local impairment proxies; see [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) for independent audit commands and pre-Tier-1 field-deployment considerations.
+See [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) and [`SECURITY.md`](SECURITY.md) for detailed audit instructions and vulnerability reporting.
 
 ---
 
 ## Documentation
 
-- [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) — Independent Security & Benchmark Auditor's Handbook
-- [`docs/WSP_TRANSPORT_PROTOCOL.md`](docs/WSP_TRANSPORT_PROTOCOL.md) — Core `WSP-TP` Wire, FEC, GDVC & PQ Specification
-- [`docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md`](docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md) — Zero-Drop `ImmortalSessionMesh`, `UniversalHttpBridge` & Blackout Oracle
-- [`docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md`](docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md) — Formal Verification Models, `WIT2` KMS Rolling Rotation & Equations 18–20
-- [`docs/WSP_FRONTIER_MATHEMATICS.md`](docs/WSP_FRONTIER_MATHEMATICS.md) & [`docs/WSP_HYPER_FRONTIER_RESEARCH.md`](docs/WSP_HYPER_FRONTIER_RESEARCH.md) — Mathematical Breakthroughs 1–9
-- [`docs/MASS_ADOPTION_ARCHITECTURE.md`](docs/MASS_ADOPTION_ARCHITECTURE.md) & [`docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md`](docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md) — Deployment & 14-Language SDK Benchmarks
+- [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) — Independent security & benchmark verification handbook
+- [`docs/WSP_TRANSPORT_PROTOCOL.md`](docs/WSP_TRANSPORT_PROTOCOL.md) — `WSP-TP` wire format, Cauchy FEC, GDVC & PQ handshake specification
+- [`docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md`](docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md) — `ImmortalSessionMesh`, `UniversalHttpBridge` & blackout oracle
+- [`docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md`](docs/WSP_FORMAL_AND_KMS_ARCHITECTURE.md) — Formal verification models & `WIT2` KMS key ring
+- [`docs/MASS_ADOPTION_ARCHITECTURE.md`](docs/MASS_ADOPTION_ARCHITECTURE.md) — Edge tunneling, AI gateway & happy-eyeballs PQ-TCP fallback
+- [`docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md`](docs/POLYGLOT_SDK_AND_UNIFIED_AI_BENCHMARKS.md) — 14-language SDK architecture & unified multi-agent streaming
 
 ---
 
 ## License
 
-Dual-licensed under **MIT** OR **Apache-2.0** — see [`LICENSE`](LICENSE). Contributions welcome via [`CONTRIBUTING.md`](CONTRIBUTING.md).
+Dual-licensed under **MIT** or **Apache-2.0** ([`LICENSE`](LICENSE)). Contributions welcome via [`CONTRIBUTING.md`](CONTRIBUTING.md).

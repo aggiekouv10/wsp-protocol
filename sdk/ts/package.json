@@ -1,7 +1,13 @@
 {
-  "name": "@wsp-protocol/sdk",
-  "version": "1.0.0",
-  "description": "Zero-dependency TypeScript/ESM wire codec and unified WebTransport / WSS-Bin / H3-SSE client SDK for WSP (wsp/1)",
+  "name": "@aggiekouv10/wsp-sdk",
+  "version": "1.1.0",
+  "description": "Zero-dependency TypeScript/ESM wire codec, Padme privacy shaper, AI token framer, and WebTransport / WSS-Bin client SDK for WSP",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aggiekouv10/wsp-protocol.git",
+    "directory": "sdk/ts"
+  },
+  "homepage": "https://github.com/aggiekouv10/wsp-protocol",
   "type": "module",
   "main": "./wsp.min.mjs",
   "module": "./wsp.min.mjs",
