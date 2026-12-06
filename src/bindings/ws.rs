@@ -1156,7 +1156,7 @@ async fn handle_ws_v1_loop(
 
                         let op_id = frame.stream_op_id;
                         let mut handles = Vec::with_capacity(subs.len());
-                        for (sub, slot) in subs.into_iter().zip(slots.into_iter()) {
+                        for (sub, slot) in subs.into_iter().zip(slots) {
                             let q_tx = out_q.clone();
                             let priv_p = if sub.queue.is_private() {
                                 Some(p.clone())
