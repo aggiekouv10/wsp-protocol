@@ -189,7 +189,7 @@ public struct WspAiToken: Equatable, Sendable {
     public let text: String
 }
 
-private let wspDefaultMaxBufferBytes = 16 * 1024 * 1024
+public let wspDefaultMaxBufferBytes = 16 * 1024 * 1024
 
 private func withSafeBytePointer<R>(_ data: Data, _ body: (UnsafePointer<UInt8>, Int) throws -> R) rethrows -> R {
     if data.isEmpty {
