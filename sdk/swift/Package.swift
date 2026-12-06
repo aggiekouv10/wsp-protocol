@@ -25,12 +25,9 @@ let package = Package(
             name: "Wsp",
             dependencies: ["CWsp"],
             path: "Sources/Wsp",
-            cSettings: [
-                .headerSearchPath("../../../c"),
-            ],
             linkerSettings: [
                 .linkedLibrary("wsp"),
-                .unsafeFlags(["-L../../target/release"], .when(platforms: [.macOS, .linux])),
+                .unsafeFlags(["-L../../target/release", "-Ltarget/release"], .when(platforms: [.macOS, .linux])),
             ]
         ),
     ]

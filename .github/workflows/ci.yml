@@ -386,4 +386,4 @@ jobs:
 
       - name: Build Swift Package Manager SDK
         shell: bash
-        run: swift build --package-path sdk/swift
+        run: swift build --package-path sdk/swift -Xlinker -L"$(pwd)/target/release"
