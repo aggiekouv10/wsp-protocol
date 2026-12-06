@@ -36,34 +36,34 @@
   },
   "exp_3_scratch_reuse_benchmark": {
     "ai_token_batch_mdl": {
-      "alloc_us_per_call": 26.517533333333336,
+      "alloc_us_per_call": 27.7075,
       "byte_identical": true,
       "iterations": 3000,
-      "scratch_us_per_call": 24.697333333333333,
-      "speedup_x": 1.0737002645359823
+      "scratch_us_per_call": 25.877266666666667,
+      "speedup_x": 1.0707274596235048
     },
     "cauchy_fec_k16_r4": {
-      "alloc_mb_per_sec": 1467.7604836330756,
-      "alloc_us_per_call": 12.47516,
+      "alloc_mb_per_sec": 1578.4736482083006,
+      "alloc_us_per_call": 11.600159999999999,
       "byte_identical": true,
       "iterations": 5000,
-      "scratch_mb_per_sec": 1598.8364795388222,
-      "scratch_us_per_call": 11.452420000000002,
-      "speedup_x": 1.0893033961381087
+      "scratch_mb_per_sec": 1502.3742609376309,
+      "scratch_us_per_call": 12.18774,
+      "speedup_x": 0.9517892570730915
     },
     "supercodec_4kib": {
-      "alloc_mb_per_sec": 45.47820476281121,
-      "alloc_us_per_call": 97.00685,
+      "alloc_mb_per_sec": 45.280222800703186,
+      "alloc_us_per_call": 97.431,
       "byte_identical": true,
       "iterations": 2000,
       "raw_bytes": 4626,
-      "scratch_mb_per_sec": 42.13303460976578,
-      "scratch_us_per_call": 104.70875,
-      "speedup_x": 0.9264445426003081,
+      "scratch_mb_per_sec": 46.72787026402012,
+      "scratch_us_per_call": 94.41255,
+      "speedup_x": 1.031970855569519,
       "wire_bytes": 267
     }
   },
   "safe_rust_forbid_unsafe": true,
   "suite": "wsp_tp_kms_chaos_and_32_agent_stress_proof",
-  "total_wall_ms": 2689.2947
+  "total_wall_ms": 2852.3648000000003
 }

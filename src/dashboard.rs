@@ -1167,7 +1167,7 @@ async fn post_wsp_search(
         }
     }
 
-    hits.sort_by(|a, b| b.0.cmp(&a.0));
+    hits.sort_by_key(|a| std::cmp::Reverse(a.0));
     let top_results: Vec<serde_json::Value> = hits.into_iter().take(12).map(|(_, v)| v).collect();
 
     // 4. Real WSP/1 Post-Quantum Auth Proof + Real WSP/1 Binary+Deflate+HMAC-MAC Wire Measurement

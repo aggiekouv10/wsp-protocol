@@ -2788,8 +2788,7 @@ impl WspTpClient {
                         let mut bytes_acked_batch = 0usize;
                         let mut sample_rtt_us = 0u64;
 
-                        for i in 0..self.ack_seq_scratch.len() {
-                            let seq = self.ack_seq_scratch[i];
+                        for &seq in &self.ack_seq_scratch {
                             if let Some(pkt) = unacked.remove(&seq) {
                                 in_flight_bytes = in_flight_bytes.saturating_sub(pkt.wire_len);
                                 bytes_acked_batch += pkt.wire_len;
@@ -2869,8 +2868,7 @@ impl WspTpClient {
                 let now_u = self.now_us();
                 let mut retx_items: Vec<InFlight> =
                     Vec::with_capacity(self.expired_seq_scratch.len());
-                for i in 0..self.expired_seq_scratch.len() {
-                    let old_seq = self.expired_seq_scratch[i];
+                for &old_seq in &self.expired_seq_scratch {
                     if let Some(pkt) = unacked.remove(&old_seq) {
                         in_flight_bytes = in_flight_bytes.saturating_sub(pkt.wire_len);
                         self.stats.arq_retransmits += 1;

@@ -1,7 +1,7 @@
 {
   "all_passed": true,
   "counterexamples_found": 0,
-  "elapsed_ms": 304.6315,
+  "elapsed_ms": 300.6854,
   "equation_reference": "Equation 20 (I_WSP-TP)",
   "exhaustive_bfs_completed": false,
   "formal_specs": {

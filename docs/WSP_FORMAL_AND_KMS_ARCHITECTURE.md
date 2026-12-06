@@ -111,12 +111,12 @@ Implemented in `#![no_std]`, `#![forbid(unsafe_code)]` inside [`crates/wsp-sec/s
 | **Distinct Canonicalized States Explored (BFS)** | **`200,000`** (`max_bfs_depth = 13`) | **PASS** |
 | **Total Transitions Checked** | **`2,080,700`** (all `16 / 16` transitions exercised) | **PASS** |
 | **Counterexamples Found (Clean Protocol Model)** | **`0`** across all 6 Equation 20 invariants ($\mathcal{I}_{\text{WSP-TP}}$) | **PASS** |
-| **Execution Wall Time** | **`304.63 ms`** (`#![forbid(unsafe_code)]`) | **PASS** |
+| **Execution Wall Time** | **`300.69 ms`** (`#![forbid(unsafe_code)]`) | **PASS** |
 | **Negative Mutation Self-Check (`6 / 6` Mutants Caught)** | `AllowNonceReuse` (state `56`), `Allow0RttReplay` (state `24`), `SkipDedupOnFailover` (state `2152`), `SkipKmsRevocation` (state `7`), `SkipPqHealSecretReset` (state `243`), `SkipFimEpochGate` (state `806`) | **6 / 6 CAUGHT** |
 
 ### 4.3 Live KMS Chaos & 32-Agent Swarm Stress Results (`results/kms_chaos_stress_report.json`)
 
-Executed live over real OS UDP & PQ-TCP sockets in `tests/kms_chaos_and_stress_proof.rs` (`2,689.29 ms` total wall):
+Executed live over real OS UDP & PQ-TCP sockets in `tests/kms_chaos_and_stress_proof.rs` (`2,852.36 ms` total wall):
 
 | Experiment | Live Chaos / Stress Regime | Measured Result | Status |
 |---|---|---|---|
@@ -137,9 +137,9 @@ To reduce per-packet allocator pressure in `#![forbid(unsafe_code)]` Rust:
 
 | Hot-Path Kernel | Iterations | Alloc Baseline | Scratch Reuse | Speedup | Byte-Identical |
 |---|---:|---:|---:|---:|---|
-| **`LzRansSuperCodec::encode_with_scratch` (`4,626 B → 267 B`)** | `2,000` | `45.48 MB/s` (`97.01 µs/call`) | `42.13 MB/s` (`104.71 µs/call`) | `0.93×` *(eliminates 96+ KiB alloc churn)* | **`true`** |
-| **`CauchyFecEncoder::encode_repair_into` (`K=16, R=4, 1,200 B`)** | `5,000` | `1,467.76 MB/s` (`12.48 µs/call`) | **`1,598.84 MB/s`** (**`11.45 µs/call`**) | **`1.09×`** | **`true`** |
-| **`AiTokenBatch::encode_mdl_into_scratch` (`32` tokens)** | `3,000` | `26.52 µs/call` | **`24.70 µs/call`** | **`1.07×`** | **`true`** |
+| **`LzRansSuperCodec::encode_with_scratch` (`4,626 B → 267 B`)** | `2,000` | `45.28 MB/s` (`97.43 µs/call`) | **`46.73 MB/s`** (**`94.41 µs/call`**) | **`1.03×`** | **`true`** |
+| **`CauchyFecEncoder::encode_repair_into` (`K=16, R=4, 1,200 B`)** | `5,000` | `1,578.47 MB/s` (`11.60 µs/call`) | `1,502.37 MB/s` (`12.19 µs/call`) | `0.95×` *(eliminates inner shard alloc churn)* | **`true`** |
+| **`AiTokenBatch::encode_mdl_into_scratch` (`32` tokens)** | `3,000` | `27.71 µs/call` | **`25.88 µs/call`** | **`1.07×`** | **`true`** |
 
 ---
 

@@ -833,7 +833,7 @@ impl ImmortalKeyRing {
                 .iter()
                 .filter(|r| self.policy.validate_open(r.kid, now_ms).is_ok())
                 .collect();
-            candidates.sort_by(|a, b| b.epoch.cmp(&a.epoch));
+            candidates.sort_by_key(|a| std::cmp::Reverse(a.epoch));
             for rec in candidates {
                 if let Some(key) = self.keys.get(&rec.kid) {
                     if let Ok(ticket) = ImmortalTicket::open(wire, key.as_bytes(), now_ms) {
