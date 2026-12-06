@@ -1,0 +1,62 @@
+name: Security Audit & Formal Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
+
+jobs:
+  security-audit:
+    name: Safety, Clippy, RustSec & Formal Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Enforce #![forbid(unsafe_code)] across all 6 core crates
+        shell: bash
+        run: |
+          set -euo pipefail
+          for crate in wsp-varint wsp-wire wsp-compress wsp-sec wsp-scheduler wsp-transport; do
+            lib_rs="crates/${crate}/src/lib.rs"
+            grep -q '#!\[forbid(unsafe_code)\]' "$lib_rs"
+            echo "[PASS] ${lib_rs}"
+          done
+
+      - name: Workspace Clippy (-D warnings)
+        shell: bash
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: RustSec vulnerability audit (cargo audit)
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v cargo-audit >/dev/null 2>&1 || cargo install --locked cargo-audit
+          cargo audit --file Cargo.lock
+
+      - name: Formal state-machine model checker, KMS chaos & adversarial suites
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release -p wsp-compress -p wsp-sec -p wsp-transport
+          cargo test --release --test post_quantum_tests --test challenger_security_tests --test formal_model_checker --test kms_chaos_and_stress_proof --test google_scale_chaos_proof --test ai_unified_agents_proof --test mass_adoption_proof

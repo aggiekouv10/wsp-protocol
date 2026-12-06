@@ -30,7 +30,7 @@ sdk/zig/zig-out/
 sdk/zig/.zig-cache/
 sdk/dart/.dart_tool/
 
-# Logs, OS metadata, local profiles & scratch artifacts
+# Logs, OS metadata, local profiles, generated benchmark outputs & scratch artifacts
 *.log
 *.tmp
 *.bak
@@ -39,7 +39,17 @@ Thumbs.db
 graphify-out/
 .graphify/
 raw/
-results/tmp/
-results/wsp_chrome_profile/
-results/wsp_chrome_app_profile/
-results/wsp_chrome_diag/
+results/
+pitch-deck/
+Launch-WSP.bat
+scripts/
+WSP_MASTER_BUILD_PROMPT.md
+WSP_PHASE_0.md
+WSP_RESEARCH_AND_ROADMAP.md
+engineering/
+browser-fork/
+chromium-prototype/
+docs/research/
+docs/PHASE_0_DECISION_REPORT.md
+docs/WSP_V1_DECISION_AND_BENCHMARK_REPORT.md
+docs/CROSS_PLATFORM_AND_OWNERSHIP_AUDIT.md
