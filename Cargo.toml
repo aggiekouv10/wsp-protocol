@@ -50,7 +50,7 @@ http = "1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio", "http1", "server"] }
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs", "rustls-ring"] }
-rand = "0.8"
+rand = "0.10"
 rand_chacha = "0.3"
 rcgen = "0.13"
 ring = "0.17"
