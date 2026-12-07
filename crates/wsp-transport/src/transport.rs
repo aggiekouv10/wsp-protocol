@@ -1241,8 +1241,9 @@ async fn process_server_datagram(
             };
             let recovered = conn.fec_rx.on_repair_shard(shard);
             if !recovered.is_empty() {
+                let block_acked = (rh.k as u64).saturating_sub(recovered.len() as u64);
                 conn.adaptive_fec
-                    .observe_delivery(0, recovered.len() as u64);
+                    .observe_delivery(block_acked, recovered.len() as u64);
                 for rec in recovered {
                     // Mark the recovered data packet's exact pkt_seq in SACK tracker!
                     conn.sack_rx.observe(rec.pkt_seq);
@@ -1290,6 +1291,12 @@ async fn process_server_datagram(
                     let _ = send_server_ack(socket, conn, stats, tx_buf).await;
                     conn.pending_ack_packets = 0;
                 }
+            } else if config.server_mode == ServerMode::Sink
+                && conn.pending_ack_packets > 0
+                && (hdr.flags & FLAG_PRIORITY_HIGH) != 0
+            {
+                let _ = send_server_ack(socket, conn, stats, tx_buf).await;
+                conn.pending_ack_packets = 0;
             }
         }
         PacketKind::EarlyData0Rtt => {}
@@ -2616,6 +2623,8 @@ impl WspTpClient {
         let mut next_plan_idx: usize = 0;
         let mut largest_acked_seq: u32 = 0;
         let mut total_bytes_acked_window: u64 = 0;
+        let mut last_ack_rx_at = Instant::now();
+        let mut last_tlp_sent_at: Option<Instant> = None;
         let batch_start = Instant::now();
         let batch_deadline = batch_start
             + Duration::from_millis(self.config.op_timeout_ms.max(15_000));
@@ -2816,6 +2825,8 @@ impl WspTpClient {
                         }
 
                         if newly_acked_count > 0 || delta_fec > 0 {
+                            last_ack_rx_at = now;
+                            last_tlp_sent_at = None;
                             let clean_acked = newly_acked_count.saturating_sub(delta_fec);
                             self.adaptive_fec.observe_delivery(clean_acked, delta_fec);
                         }
@@ -2838,7 +2849,7 @@ impl WspTpClient {
                 }
             }
 
-            // C. Check ARQ timeouts / fast-retransmit for any unrecovered lost packets
+            // C. RFC 8985 Tail-Loss Probe (TLP) + SACK-gap fast-retransmit / RTO fallback
             let now = Instant::now();
             let srtt_us = if self.config.use_kalman_rtt {
                 ((self.kalman_rtt.rtt_ms() * 1_000.0).round() as u64).max(self.gdvc.min_rtt_us())
@@ -2847,20 +2858,69 @@ impl WspTpClient {
             };
             let rto_us_safe = self
                 .effective_rto_us()
-                .max(srtt_us.saturating_mul(2).saturating_add(30_000))
-                .clamp(60_000, 600_000);
+                .max(srtt_us.saturating_mul(2).saturating_add(45_000))
+                .clamp(75_000, 600_000);
             let rto_dur = Duration::from_micros(rto_us_safe);
+            // Probe timeout (PTO) fires ~1.35 * SRTT + 12ms before full RTO: sending ONE single
+            // tail-loss probe solicits an immediate SACK if only the reverse SACK was dropped,
+            // avoiding full-flight spurious retransmissions and FEC loss-estimator poisoning!
+            let tlp_us = srtt_us
+                .saturating_mul(135)
+                .saturating_div(100)
+                .saturating_add(12_000)
+                .clamp(35_000, rto_us_safe.saturating_sub(15_000).max(35_000));
+            let tlp_dur = Duration::from_micros(tlp_us);
             let min_fast_retx_age = Duration::from_micros(self.gdvc.min_rtt_us().max(15_000));
             let fast_retx_margin = (self.config.fec_r_max as u32) + 6;
             self.expired_seq_scratch.clear();
+            let mut gap_loss_count: u64 = 0;
+            let mut rto_loss_count: u64 = 0;
             for (&seq, pkt) in &unacked {
                 let age = now.duration_since(pkt.last_sent_at);
                 let timed_out = age >= rto_dur;
                 let passed_block = largest_acked_seq
                     >= pkt.block_end_seq.saturating_add(fast_retx_margin)
                     && age >= min_fast_retx_age;
-                if timed_out || passed_block {
+                if passed_block {
+                    gap_loss_count += 1;
                     self.expired_seq_scratch.push(seq);
+                } else if timed_out {
+                    rto_loss_count += 1;
+                    self.expired_seq_scratch.push(seq);
+                }
+            }
+
+            // If no full RTO or SACK gap fired yet, check whether the active flight needs 1 TLP probe
+            if self.expired_seq_scratch.is_empty() && !unacked.is_empty() {
+                if let Some((&tail_seq, tail_pkt)) = unacked.iter().next_back() {
+                    let tail_age = now.duration_since(tail_pkt.last_sent_at);
+                    let ack_silence = now.duration_since(last_ack_rx_at);
+                    let tlp_ready = last_tlp_sent_at
+                        .map(|t| now.duration_since(t) >= tlp_dur)
+                        .unwrap_or(true);
+                    if tail_age >= tlp_dur && ack_silence >= tlp_dur && tlp_ready {
+                        if let Some(mut pkt) = unacked.remove(&tail_seq) {
+                            in_flight_bytes = in_flight_bytes.saturating_sub(pkt.wire_len);
+                            let new_seq = self.alloc_seq()?;
+                            let probe_flags = pkt.flags | FLAG_PRIORITY_HIGH;
+                            let wire_len = self
+                                .send_data_packet(
+                                    new_seq,
+                                    stream_id,
+                                    probe_flags,
+                                    pkt.orig_tag,
+                                    &pkt.payload,
+                                )
+                                .await?;
+                            let t_now = Instant::now();
+                            pkt.last_sent_at = t_now;
+                            pkt.wire_len = wire_len;
+                            pkt.block_end_seq = new_seq;
+                            in_flight_bytes += wire_len;
+                            unacked.insert(new_seq, pkt);
+                            last_tlp_sent_at = Some(t_now);
+                        }
+                    }
                 }
             }
 
@@ -2873,9 +2933,17 @@ impl WspTpClient {
                         in_flight_bytes = in_flight_bytes.saturating_sub(pkt.wire_len);
                         self.stats.arq_retransmits += 1;
                         self.gdvc.on_loss(now_u, pkt.wire_len);
-                        self.adaptive_fec.observe_delivery(0, 1);
                         retx_items.push(pkt);
                     }
+                }
+                // Statistically unbiased FEC feedback: report lost packets relative to the
+                // active block/window denominator (never `acked = 0`, which feeds a bogus 100%
+                // loss rate `z = 1.0` into the Kalman filter and locks FEC at `r = r_max`).
+                let fec_loss_signal = gap_loss_count + u64::from(rto_loss_count > 0);
+                if fec_loss_signal > 0 {
+                    let window_delivered = (k_cfg as u64).max(retx_items.len() as u64);
+                    self.adaptive_fec
+                        .observe_delivery(window_delivered, fec_loss_signal);
                 }
                 let retx_count = retx_items.len();
                 if retx_count > 0 {
@@ -2899,6 +2967,7 @@ impl WspTpClient {
                         in_flight_bytes += wire_len;
                         unacked.insert(new_seq, pkt);
                     }
+                    last_tlp_sent_at = Some(Instant::now());
                 }
             }
         }

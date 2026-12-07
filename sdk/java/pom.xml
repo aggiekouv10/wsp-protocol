@@ -6,7 +6,7 @@
 
     <groupId>io.wsp</groupId>
     <artifactId>wsp-sdk</artifactId>
-    <version>1.0.0</version>
+    <version>1.2.0</version>
     <packaging>jar</packaging>
 
     <name>WSP v1 Java 22+ Panama FFM SDK</name>

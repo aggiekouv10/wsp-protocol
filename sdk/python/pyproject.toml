@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "wsp-protocol"
-version = "1.1.0"
+version = "1.2.0"
 description = "Zero-dependency Python 3 ctypes SDK for the WSP-TP and WSP/1 native C-ABI v1.3 (32 exports)"
 readme = "README.md"
 license = { text = "MIT OR Apache-2.0" }

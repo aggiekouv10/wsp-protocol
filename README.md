@@ -6,12 +6,13 @@
 
 [![CI](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/ci.yml/badge.svg)](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/ci.yml)
 [![Security Audit](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/security.yml/badge.svg)](https://github.com/aggiekouv10/wsp-protocol/actions/workflows/security.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/aggiekouv10/wsp-protocol/badge)](https://scorecard.dev/viewer/?uri=github.com/aggiekouv10/wsp-protocol)
 [![Release](https://img.shields.io/github/v/release/aggiekouv10/wsp-protocol?style=flat-square&color=0ea5e9)](https://github.com/aggiekouv10/wsp-protocol/releases/latest)
 [![Go Reference](https://pkg.go.dev/badge/github.com/aggiekouv10/wsp-protocol/sdk/go.svg)](https://pkg.go.dev/github.com/aggiekouv10/wsp-protocol/sdk/go)
 [![Safety](https://img.shields.io/badge/unsafe__code-forbid%20(6%2F6%20crates)-10b981?style=flat-square)](#security--current-limitations)
 [![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-f59e0b?style=flat-square)](LICENSE)
 
-[**Benchmarks**](#benchmarks) · [**Install**](#install) · [**Quickstart**](#quickstart) · [**14-Language SDKs**](#multi-language-sdks) · [**Auditor's Guide**](AUDIT_GUIDE.md) · [**Formal Specs**](docs/formal/)
+[**Docs & Benchmarks Portal**](https://aggiekouv10.github.io/wsp-protocol/) · [**IETF-Style Draft Spec**](docs/draft-wsp-tp-00.md) · [**Install**](#install) · [**14-Language SDKs**](#multi-language-sdks) · [**Auditor's Guide**](AUDIT_GUIDE.md) · [**Formal Specs**](docs/formal/)
 
 </div>
 
@@ -22,7 +23,7 @@
 `wsp-protocol` implements **WSP-TP**, a memory-safe (`#![forbid(unsafe_code)]` across all 6 core crates) Rust transport protocol and **WSP/1** binary wire runtime designed for high-loss wireless WANs, low-latency LLM/agent token streaming, and drop-in HTTP/TCP acceleration:
 
 - **Hybrid Post-Quantum Cryptography:** 1-RTT `X25519 + NIST FIPS 203 ML-KEM-768` key exchange, `NIST FIPS 204 ML-DSA-65` server authentication, `AES-256-GCM` / `ChaCha20-Poly1305` packet AEAD, optional continuous `PqDoubleRatchet` re-keying, and zero-downgrade PQ-encrypted TCP fallback when UDP is blocked.
-- **Zero-Extra-RTT Erasure Recovery:** Systematic Cauchy GF(256) FEC (`k, r` configurable) and sliding-window RLNC (`SW-RLNC`) recover packet loss inline without waiting 1–2 RTTs for ARQ retransmission, trading bounded parity overhead for lower tail latency on lossy links.
+- **Zero-Extra-RTT Erasure Recovery & RFC 8985 TLP:** Systematic Cauchy GF(256) FEC (with a fused dual-row safe-Rust kernel), sliding-window RLNC (`SW-RLNC`), RFC 8985 Tail-Loss Probing (TLP), and unbiased Kalman erasure estimation recover packet loss inline without waiting 1–2 RTTs for ARQ retransmission.
 - **Session Continuity & Failover (`ImmortalSessionMesh` + `WIT2`):** 2-state HMM path-loss detector (`PredictiveMultipathBlackoutOracle`) mirrors traffic onto backup UDP or PQ-TCP paths before hard cuts; stateless 100-byte AEAD `WIT2` tickets with rolling KMS key rings (`ImmortalKeyRing`) resume sessions across backend restarts.
 - **AI Streaming & HTTP/1.1–3 Bridge:** Preemptive 4-lane multiplexing (`UnifiedAgentMux`), Gear-CDC incremental context delta coding (`ContextMerkleDeltaCodec`), 12-byte Lane-0 cancellation (`CancelEpoch`), 4-mode MDL compression (`LzRansSuperCodec`), Padmé-Geodesic + ε-DP traffic shaping (`PrivacyShaper`), and strict HTTP framing with `CL.TE`/`TE.CL`/CRLF smuggling rejection (`UniversalHttpBridge`).
 
@@ -44,12 +45,12 @@ To remove initial-congestion-window bias, both `WSP-TP` (`WspTpConfig::fair_iw10
 
 | Network Profile | `WSP-TP` Wall | `quinn` QUIC Wall | Speedup | `WSP-TP` p50 / p95 / p99 | `quinn` p50 / p95 / p99 | p99 Ratio | Goodput (`WSP` vs `QUIC`) | Wire Bytes (`WSP` vs `QUIC`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **30 ms RTT, 0% loss** (Clean WAN) | **184.7 ms** | 217.7 ms | **1.18×** | 61.5 / 62.0 / **62.0 ms** | 139.8 / 186.5 / 217.5 ms | **3.51×** | **4.16** vs 3.53 Mbps | `100.4 KB` vs `100.8 KB` |
-| **50 ms RTT, 1% loss** (Wi-Fi) | **410.0 ms** | 929.6 ms | **2.27×** | 61.6 / 123.6 / **285.8 ms** | 496.1 / 898.8 / 929.4 ms | **3.25×** | **1.87** vs 0.83 Mbps | `181.6 KB` vs `106.4 KB` |
-| **100 ms RTT, 3% burst** (Mobile 5G) | **373.4 ms** | 898.7 ms | **2.41×** | 124.2 / 124.7 / **124.8 ms** | 529.2 / 898.6 / 898.6 ms | **7.20×** | **2.06** vs 0.85 Mbps | `131.9 KB` vs `126.6 KB` |
-| **100 ms RTT, 5% burst** (Congested) | **372.1 ms** | 2,399.2 ms | **6.45×** | 123.6 / 124.4 / **247.2 ms** | 1,112.4 / 2,276.1 / 2,399.0 ms | **9.70×** | **2.06** vs 0.32 Mbps | `155.9 KB` vs `115.0 KB` |
+| **30 ms RTT, 0% loss** (Clean WAN) | **217.4 ms** | 248.6 ms | **1.14×** | 47.1 / 61.5 / **61.5 ms** | 170.0 / 248.4 / 248.4 ms | **4.04×** | **3.53** vs 3.09 Mbps | `100.4 KB` vs `100.4 KB` |
+| **50 ms RTT, 1% loss** (Wi-Fi) | **310.5 ms** | 769.4 ms | **2.48×** | 61.9 / 125.4 / **184.7 ms** | 372.0 / 769.2 / 769.2 ms | **4.16×** | **2.47** vs 1.00 Mbps | `153.0 KB` vs `106.2 KB` |
+| **100 ms RTT, 3% burst** (Mobile 5G) | **616.8 ms** | 1,230.5 ms | **1.99×** | 123.1 / 246.6 / **493.3 ms** | 461.0 / 1,139.1 / 1,230.4 ms | **2.49×** | **1.25** vs 0.62 Mbps | `172.6 KB` vs `118.1 KB` |
+| **100 ms RTT, 5% burst** (Congested) | **496.5 ms** | 1,887.0 ms | **3.80×** | 122.4 / 250.8 / **250.9 ms** | 706.5 / 1,762.1 / 1,886.8 ms | **7.52×** | **1.55** vs 0.41 Mbps | `168.2 KB` vs `111.1 KB` |
 
-> **Bandwidth vs. Latency Trade-off:** On the 0% loss profile, FEC is off and wire usage matches `quinn` (`100.4 KB` vs `100.8 KB`). On 1%–5% lossy links, `WSP-TP` emits proactive Cauchy GF(256) repair shards (`+4%` to `+71%` wire bytes depending on loss hint) in exchange for `2.27×–6.45×` faster burst completion and `3.25×–9.70×` lower p99 latency.
+> **Bandwidth vs. Latency Trade-off:** On the 0% loss profile, FEC turns off automatically and wire usage matches `quinn` (`100.4 KB` vs `100.4 KB`). On 1%–5% lossy links, `WSP-TP` emits proactive Cauchy GF(256) repair shards (`+44%` to `+51%` wire bytes; reduced by `28.6 KB` on Wi-Fi in v1.2.0 via RFC 8985 TLP and unbiased Kalman loss feedback) in exchange for `1.99×–3.80×` faster burst completion and `2.49×–7.52×` lower p99 latency.
 
 ### 2. Single-Core Release Microbenchmarks
 
@@ -117,7 +118,7 @@ brew install --formula https://raw.githubusercontent.com/aggiekouv10/wsp-protoco
 ### Go Module (`pkg.go.dev`)
 
 ```bash
-go get github.com/aggiekouv10/wsp-protocol/sdk/go@v1.1.0
+go get github.com/aggiekouv10/wsp-protocol/sdk/go@v1.2.0
 ```
 
 ### GitHub Packages (TypeScript/ESM npm & C#/.NET NuGet)
@@ -211,7 +212,7 @@ flowchart LR
 ## Security & Current Limitations
 
 - **Memory Safety:** `#![forbid(unsafe_code)]` is enforced on all 6 core crates (`wsp-varint`, `wsp-wire`, `wsp-compress`, `wsp-sec`, `wsp-scheduler`, `wsp-transport`). All FFI `unsafe` code is isolated to [`src/ffi.rs`](src/ffi.rs) behind null checks, explicit bounds checks, and `catch_unwind`.
-- **CI Gates:** Every push runs 23 cross-platform CI jobs (Linux, macOS arm64/x64, Windows) plus [`security.yml`](.github/workflows/security.yml) (`clippy --workspace --all-targets -- -D warnings`, `cargo audit`, formal BFS model checker, KMS chaos, and conformance tests).
+- **CI & Supply-Chain Gates:** Every push runs 23 cross-platform CI jobs (Linux, macOS arm64/x64, Windows), [`security.yml`](.github/workflows/security.yml) (`clippy --workspace --all-targets -- -D warnings`, `cargo audit`, formal BFS model checker, KMS chaos, conformance tests), [`codeql.yml`](.github/workflows/codeql.yml) static analysis (Rust, Go, TS, Python), [`scorecard.yml`](.github/workflows/scorecard.yml) (OpenSSF Scorecard), weekly Dependabot updates, and **SLSA Build Provenance Attestations** on all release artifacts.
 - **Current Limitations (Transparent Audit Scope):**
   1. **No External Cryptographic Audit Yet:** Core primitives delegate to `ring`, `aws-lc-rs`, and `fips204`, and symbolic ProVerif/Tamarin models exist in [`docs/formal/`](docs/formal/), but independent third-party cryptographic review and external `proverif`/`tamarin-prover` runs remain open pre-Tier-1 gates.
   2. **Simulated WAN Impairments:** Published WAN numbers run over real OS UDP/TCP sockets through deterministic local impairment proxies, not yet across multi-continent public ISP/5G shadow deployments.
@@ -223,6 +224,8 @@ See [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) and [`SECURITY.md`](SECURITY.md) for deta
 
 ## Documentation
 
+- [**Live Docs & Benchmark Portal**](https://aggiekouv10.github.io/wsp-protocol/) — GitHub Pages overview & specification mirror
+- [`docs/draft-wsp-tp-00.md`](docs/draft-wsp-tp-00.md) — IETF Internet-Draft style wire specification
 - [`AUDIT_GUIDE.md`](AUDIT_GUIDE.md) — Independent security & benchmark verification handbook
 - [`docs/WSP_TRANSPORT_PROTOCOL.md`](docs/WSP_TRANSPORT_PROTOCOL.md) — `WSP-TP` wire format, Cauchy FEC, GDVC & PQ handshake specification
 - [`docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md`](docs/WSP_IMMORTAL_HTTP_REPLACEMENT.md) — `ImmortalSessionMesh`, `UniversalHttpBridge` & blackout oracle

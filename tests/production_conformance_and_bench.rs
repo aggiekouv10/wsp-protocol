@@ -385,15 +385,18 @@ async fn test_matched_iw10_wan_matrix_and_microbenchmarks() {
         (aead_secs * 1e9) / iters_aead as f64
     );
 
-    // 2. Cauchy GF(256) FEC (k=8, r=2, 1200 B shards, 20,000 blocks)
+    // 2. Cauchy GF(256) FEC (k=8, r=2, 1200 B shards, 20,000 blocks, zero-alloc scratch)
     let enc = CauchyFecEncoder::new(8, 2).unwrap();
     let shards: Vec<Vec<u8>> = (0..8).map(|i| vec![(i * 37 + 11) as u8; 1200]).collect();
     let shard_refs: Vec<&[u8]> = shards.iter().map(Vec::as_slice).collect();
     let fec_blocks = 20_000u64;
+    let mut repairs_out = Vec::with_capacity(2);
+    let mut fec_scratch = wsp_transport::fec::FecEncodeScratch::with_capacity(2);
     let t_fec = Instant::now();
     for b in 0..fec_blocks {
-        let rep = enc.encode_repair(b as u32, &shard_refs).unwrap();
-        black_box(rep[0].data[0]);
+        enc.encode_repair_into(b as u32, &shard_refs, &mut repairs_out, &mut fec_scratch)
+            .unwrap();
+        black_box(repairs_out[0].data[0]);
     }
     let fec_secs = t_fec.elapsed().as_secs_f64();
     let fec_mbps = (fec_blocks as f64 * 8.0 * 1200.0) / fec_secs / (1024.0 * 1024.0);

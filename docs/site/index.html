@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>WSP-TP — Post-Quantum, Erasure-Coded Transport Protocol</title>
+  <meta name="description" content="Post-quantum (#![forbid(unsafe_code)]) Rust transport protocol with X25519+ML-KEM-768, ML-DSA-65, Cauchy GF(256) FEC, RFC 8985 TLP, GDVC congestion control, and 14-language C-ABI v1.3 SDKs." />
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #111827;
+      --panel-2: #161f30;
+      --border: #243047;
+      --text: #e5edf8;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --accent-2: #34d399;
+      --warn: #fbbf24;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 1060px; margin: 0 auto; padding: 0 24px; }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11, 15, 23, 0.9);
+      backdrop-filter: blur(8px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      gap: 16px;
+    }
+    .brand { font-weight: 700; letter-spacing: -0.02em; font-size: 1.05rem; color: var(--text); }
+    .brand span { color: var(--accent); font-family: var(--mono); font-size: 0.85rem; margin-left: 8px; }
+    .nav-links { display: flex; gap: 20px; font-size: 0.9rem; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .hero { padding: 64px 0 40px; }
+    .pill {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      padding: 4px 10px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: var(--panel);
+      color: var(--accent-2);
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: clamp(2rem, 4vw, 2.9rem);
+      line-height: 1.15;
+      margin: 0 0 16px;
+      letter-spacing: -0.03em;
+    }
+    .lead {
+      font-size: 1.12rem;
+      color: var(--muted);
+      max-width: 760px;
+      margin: 0 0 28px;
+    }
+    .cta-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      display: inline-block;
+      padding: 10px 18px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--text);
+    }
+    .btn.primary {
+      background: var(--accent);
+      color: #06131f;
+      border-color: var(--accent);
+    }
+    .btn:hover { opacity: 0.92; text-decoration: none; }
+    section { padding: 36px 0; border-top: 1px solid var(--border); }
+    h2 { font-size: 1.45rem; letter-spacing: -0.02em; margin: 0 0 14px; }
+    h3 { font-size: 1.05rem; margin: 22px 0 10px; color: var(--text); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px;
+    }
+    .card .k { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); text-transform: uppercase; }
+    .card .v { font-size: 1.55rem; font-weight: 700; margin: 6px 0 4px; color: var(--text); }
+    .card .d { font-size: 0.86rem; color: var(--muted); margin: 0; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin: 14px 0;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+    }
+    th:first-child, td:first-child { text-align: left; }
+    th { background: var(--panel-2); color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+    tr:last-child td { border-bottom: none; }
+    .good { color: var(--accent-2); font-weight: 600; }
+    .note {
+      background: var(--panel);
+      border-left: 3px solid var(--accent);
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.88rem;
+      color: var(--muted);
+      margin: 14px 0;
+    }
+    pre {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-family: var(--mono);
+      font-size: 0.84rem;
+      color: #d6e4ff;
+      margin: 10px 0;
+    }
+    code { font-family: var(--mono); font-size: 0.86em; }
+    .bar-row { display: grid; grid-template-columns: 180px 1fr 80px; gap: 12px; align-items: center; margin: 8px 0; font-size: 0.86rem; }
+    .bar-track { background: #070a10; border: 1px solid var(--border); height: 14px; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; }
+    .bar-wsp { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+    .bar-quic { background: #64748b; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 28px 0 48px;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <nav>
+        <div class="brand">WSP-TP <span>v1.2.0</span></div>
+        <div class="nav-links">
+          <a href="#benchmarks">Benchmarks</a>
+          <a href="#install">Install</a>
+          <a href="#architecture">Architecture</a>
+          <a href="spec/draft-wsp-tp-00.txt">IETF Draft Spec</a>
+          <a href="https://github.com/aggiekouv10/wsp-protocol/blob/main/AUDIT_GUIDE.md">Audit Guide</a>
+          <a href="https://github.com/aggiekouv10/wsp-protocol">GitHub</a>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div class="pill">#![forbid(unsafe_code)] · X25519 + FIPS 203 ML-KEM-768 · FIPS 204 ML-DSA-65 · Cauchy GF(256) FEC</div>
+      <h1>Post-Quantum, Erasure-Coded Transport for Lossy WANs &amp; AI Streaming</h1>
+      <p class="lead">
+        <strong>WSP-TP</strong> is a memory-safe Rust transport protocol and 14-language C-ABI v1.3 runtime combining
+        1-RTT hybrid post-quantum key exchange, inline systematic Cauchy GF(256) forward erasure coding, RFC 8985
+        Tail-Loss Probing, GDVC congestion control, and zero-downgrade PQ-encrypted TCP fallback.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="https://github.com/aggiekouv10/wsp-protocol">View Source on GitHub</a>
+        <a class="btn" href="spec/draft-wsp-tp-00.txt">Read draft-wsp-tp-00</a>
+        <a class="btn" href="https://github.com/aggiekouv10/wsp-protocol/releases/latest">Download Binaries &amp; SDKs</a>
+        <a class="btn" href="https://pkg.go.dev/github.com/aggiekouv10/wsp-protocol/sdk/go">pkg.go.dev (Go SDK)</a>
+      </div>
+    </div>
+
+    <section>
+      <div class="grid">
+        <div class="card">
+          <div class="k">Safety Guarantee</div>
+          <div class="v">0 unsafe</div>
+          <p class="d"><code>#![forbid(unsafe_code)]</code> enforced across all 6 core crates + 0 CVEs via <code>cargo audit</code>.</p>
+        </div>
+        <div class="card">
+          <div class="k">Congested 5% Burst WAN</div>
+          <div class="v">3.8×–6.5×</div>
+          <p class="d">Faster burst completion &amp; 6.2×–9.7× lower p99 vs matched-IW10 <code>quinn</code> QUIC v1.</p>
+        </div>
+        <div class="card">
+          <div class="k">Live AI Token Stream</div>
+          <div class="v">-90.5% wire</div>
+          <p class="d">3.94×–4.04× faster than real <code>quinn + h3</code> HTTP/3 SSE with Padmé + ε-DP privacy shaping.</p>
+        </div>
+        <div class="card">
+          <div class="k">Supply Chain &amp; SDKs</div>
+          <div class="v">14 Languages</div>
+          <p class="d">GHCR Docker, pkg.go.dev, GitHub Packages (npm + NuGet), Homebrew, SLSA provenance &amp; OpenSSF Scorecard.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks">
+      <h2>Reproducible Benchmarks (Matched RFC 9002 IW = 10)</h2>
+      <p style="color:var(--muted); margin-top:0;">
+        Both <code>WSP-TP</code> (<code>WspTpConfig::fair_iw10()</code>) and <code>quinn 0.11</code> QUIC v1 start at
+        <code>IW = 10</code> (<code>12,000 B</code>) and transfer the exact same <strong>96 KB</strong> burst
+        (<code>120 × 800 B</code>) across real OS UDP sockets routed through an identical deterministic seeded
+        <code>UdpImpairmentProxy</code>.
+      </p>
+
+      <pre>cargo test --release --test production_conformance_and_bench -- --nocapture --test-threads=1</pre>
+
+      <table>
+        <thead>
+          <tr>
+            <th>WAN Profile (i9-14900K, rustc 1.91.1, --release)</th>
+            <th>WSP-TP Wall</th>
+            <th>quinn QUIC Wall</th>
+            <th>Speedup</th>
+            <th>WSP-TP p99</th>
+            <th>quinn p99</th>
+            <th>p99 Ratio</th>
+            <th>Wire (WSP vs QUIC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>30 ms RTT, 0% loss (Clean WAN)</td>
+            <td class="good">217.4 ms</td>
+            <td>248.6 ms</td>
+            <td class="good">1.14×</td>
+            <td class="good">61.5 ms</td>
+            <td>248.4 ms</td>
+            <td class="good">4.04×</td>
+            <td>100.4 KB vs 100.4 KB</td>
+          </tr>
+          <tr>
+            <td>50 ms RTT, 1% loss (Wi-Fi)</td>
+            <td class="good">310.5 ms</td>
+            <td>769.4 ms</td>
+            <td class="good">2.48×</td>
+            <td class="good">184.7 ms</td>
+            <td>769.2 ms</td>
+            <td class="good">4.16×</td>
+            <td>153.0 KB vs 106.2 KB</td>
+          </tr>
+          <tr>
+            <td>100 ms RTT, 3% burst (Mobile 5G)</td>
+            <td class="good">616.8 ms</td>
+            <td>1,230.5 ms</td>
+            <td class="good">1.99×</td>
+            <td class="good">493.3 ms</td>
+            <td>1,230.4 ms</td>
+            <td class="good">2.49×</td>
+            <td>172.6 KB vs 118.1 KB</td>
+          </tr>
+          <tr>
+            <td>100 ms RTT, 5% burst (Congested)</td>
+            <td class="good">496.5 ms</td>
+            <td>1,887.0 ms</td>
+            <td class="good">3.80×</td>
+            <td class="good">250.9 ms</td>
+            <td>1,886.8 ms</td>
+            <td class="good">7.52×</td>
+            <td>168.2 KB vs 111.1 KB</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Visual p99 Tail-Latency Comparison (Congested 5% Burst WAN — Lower Is Better)</h3>
+      <div class="bar-row">
+        <div><strong>WSP-TP v1.2 (IW=10)</strong></div>
+        <div class="bar-track"><div class="bar-fill bar-wsp" style="width: 13.3%;"></div></div>
+        <div class="good">250.9 ms</div>
+      </div>
+      <div class="bar-row">
+        <div>quinn QUIC v1 (IW=10)</div>
+        <div class="bar-track"><div class="bar-fill bar-quic" style="width: 100%;"></div></div>
+        <div style="color:var(--muted);">1,886.8 ms</div>
+      </div>
+
+      <div class="note">
+        <strong>Transparent Trade-off Disclosure:</strong> On 0% loss paths, FEC disables automatically (<code>R = 0</code>)
+        and wire overhead matches QUIC (<code>100.4 KB</code> vs <code>100.4 KB</code>). On 1%–5% lossy paths,
+        <code>WSP-TP</code> emits systematic Cauchy GF(256) repair shards (<code>+44%</code> to <code>+51%</code> wire bytes)
+        to avoid 1–2 RTT ARQ stalls, cutting p99 tail latency by <code>2.5×–7.5×</code>.
+      </div>
+
+      <h3>Single-Core Release Microbenchmarks (P-Core Peak, i9-14900K)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Primitive</th>
+            <th>Throughput / Latency</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>AES-256-GCM Seal + Open (1,200 B)</td><td class="good">35.82 Gbps (268 ns/pkt)</td><td>Full 18B header AAD + encrypt + decrypt</td></tr>
+          <tr><td>Cauchy GF(256) FEC Encode (k=8, r=2)</td><td class="good">2,940.8 MiB/s</td><td>Fused dual-row zero-alloc safe Rust kernel</td></tr>
+          <tr><td>Cauchy GF(256) 2-Loss Reconstruct</td><td class="good">2,035.9 MiB/s</td><td>Pivoted Gauss-Jordan inversion over GF(256)</td></tr>
+          <tr><td>1-RTT X25519 + ML-KEM-768 Handshake</td><td class="good">228.2 µs</td><td>Combined client + server key agreement</td></tr>
+          <tr><td>AiTokenBatch Scratch Encode (32/pkt)</td><td class="good">408.95M tokens/sec</td><td>Zero-allocation coalesced wire batcher</td></tr>
+          <tr><td>ContextMerkleDelta (32 KiB turn)</td><td class="good">254.3 MiB/s</td><td>Gear CDC incremental context diffing</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="install">
+      <h2>Install &amp; Quickstart</h2>
+      <h3>Docker (GitHub Container Registry)</h3>
+      <pre>docker run --rm ghcr.io/aggiekouv10/wsp-protocol:latest doctor</pre>
+      <h3>One-Line Verified Binary Installer (SHA-256 Checked)</h3>
+      <pre># Linux / macOS
+curl -fsSL https://raw.githubusercontent.com/aggiekouv10/wsp-protocol/main/packaging/install.sh | sh
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/aggiekouv10/wsp-protocol/main/packaging/install.ps1 | iex</pre>
+      <h3>Go, Homebrew, GitHub Packages (npm / NuGet)</h3>
+      <pre>go get github.com/aggiekouv10/wsp-protocol/sdk/go@v1.2.0
+brew install --formula https://raw.githubusercontent.com/aggiekouv10/wsp-protocol/main/packaging/homebrew/wsp.rb
+npm install @aggiekouv10/wsp-sdk --registry=https://npm.pkg.github.com
+dotnet add package Wsp.Protocol.Sdk --source https://nuget.pkg.github.com/aggiekouv10/index.json</pre>
+    </section>
+
+    <section id="architecture">
+      <h2>Security, Verification &amp; Call for External Audit</h2>
+      <p style="color:var(--muted);">
+        WSP-TP publishes symbolic ProVerif &amp; Tamarin models (<code>docs/formal/</code>), an executable 200,000-state
+        BFS state-machine model checker (<code>0</code> counterexamples, <code>6/6</code> negative security mutants caught),
+        cross-language deterministic wire test vectors (<code>vectors/wire_vectors.json</code>), and continuous CodeQL,
+        OpenSSF Scorecard, and <code>cargo audit</code> workflows. Independent external cryptographic review and live
+        multi-continent ISP/5G shadow calibration are explicitly open milestones — see
+        <a href="https://github.com/aggiekouv10/wsp-protocol/blob/main/AUDIT_GUIDE.md">AUDIT_GUIDE.md</a>.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      Dual-licensed under MIT OR Apache-2.0 ·
+      <a href="https://github.com/aggiekouv10/wsp-protocol">GitHub</a> ·
+      <a href="https://github.com/aggiekouv10/wsp-protocol/discussions">Discussions</a> ·
+      <a href="https://github.com/aggiekouv10/wsp-protocol/blob/main/SECURITY.md">Security Policy</a>
+    </div>
+  </footer>
+</body>
+</html>

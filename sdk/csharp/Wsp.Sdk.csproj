@@ -10,7 +10,7 @@
     <LangVersion>12.0</LangVersion>
 
     <PackageId>Wsp.Protocol.Sdk</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>WSP Protocol Contributors</Authors>
     <Description>Zero-dependency C# / .NET 8 P/Invoke SDK for the WSP-TP and WSP/1 native C-ABI v1.3 (32 exports).</Description>
     <PackageLicenseExpression>MIT OR Apache-2.0</PackageLicenseExpression>

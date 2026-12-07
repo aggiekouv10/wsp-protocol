@@ -232,6 +232,68 @@ pub fn gf_mul_add_slice(dst: &mut [u8], src: &[u8], coeff: u8) {
     }
 }
 
+/// Fused dual-row `#![forbid(unsafe_code)]` GF(2^8) multiply-accumulate kernel:
+/// updates `dst0[i] ^= gf_mul(src[i], coeff0)` and `dst1[i] ^= gf_mul(src[i], coeff1)`
+/// in a single pass over `src`, halving L1 source loads and increasing ILP.
+#[inline]
+pub fn gf_mul_add_slice_pair(
+    dst0: &mut [u8],
+    dst1: &mut [u8],
+    src: &[u8],
+    coeff0: u8,
+    coeff1: u8,
+) {
+    if coeff0 == 0 {
+        gf_mul_add_slice(dst1, src, coeff1);
+        return;
+    }
+    if coeff1 == 0 {
+        gf_mul_add_slice(dst0, src, coeff0);
+        return;
+    }
+    let len = dst0.len().min(dst1.len()).min(src.len());
+    let row0: &[u8; 256] = &GF_MUL_TABLE[coeff0 as usize];
+    let row1: &[u8; 256] = &GF_MUL_TABLE[coeff1 as usize];
+    let (d0_chunks, d0_tail) = dst0[..len].as_chunks_mut::<8>();
+    let (d1_chunks, d1_tail) = dst1[..len].as_chunks_mut::<8>();
+    let (s_chunks, s_tail) = src[..len].as_chunks::<8>();
+    for ((d0, d1), s) in d0_chunks
+        .iter_mut()
+        .zip(d1_chunks.iter_mut())
+        .zip(s_chunks.iter())
+    {
+        let b0 = s[0] as usize;
+        let b1 = s[1] as usize;
+        let b2 = s[2] as usize;
+        let b3 = s[3] as usize;
+        let b4 = s[4] as usize;
+        let b5 = s[5] as usize;
+        let b6 = s[6] as usize;
+        let b7 = s[7] as usize;
+        d0[0] ^= row0[b0];
+        d1[0] ^= row1[b0];
+        d0[1] ^= row0[b1];
+        d1[1] ^= row1[b1];
+        d0[2] ^= row0[b2];
+        d1[2] ^= row1[b2];
+        d0[3] ^= row0[b3];
+        d1[3] ^= row1[b3];
+        d0[4] ^= row0[b4];
+        d1[4] ^= row1[b4];
+        d0[5] ^= row0[b5];
+        d1[5] ^= row1[b5];
+        d0[6] ^= row0[b6];
+        d1[6] ^= row1[b6];
+        d0[7] ^= row0[b7];
+        d1[7] ^= row1[b7];
+    }
+    for ((d0, d1), &s) in d0_tail.iter_mut().zip(d1_tail.iter_mut()).zip(s_tail.iter()) {
+        let b = s as usize;
+        *d0 ^= row0[b];
+        *d1 ^= row1[b];
+    }
+}
+
 /// Errors produced by Cauchy GF(2^8) FEC encoding or decoding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FecError {
@@ -409,7 +471,58 @@ impl CauchyFecEncoder {
             out.reserve(self.r - out.capacity());
         }
 
-        for i in 0..self.r {
+        let mut i = 0usize;
+        while i + 1 < self.r {
+            let mut parity0 = scratch.pool.pop().unwrap_or_default();
+            parity0.clear();
+            parity0.resize(coded_len, 0);
+            let mut parity1 = scratch.pool.pop().unwrap_or_default();
+            parity1.clear();
+            parity1.resize(coded_len, 0);
+
+            let row0 = &self.matrix[i * self.k..(i + 1) * self.k];
+            let row1 = &self.matrix[(i + 1) * self.k..(i + 2) * self.k];
+
+            for (j, shard) in data_shards.iter().enumerate() {
+                let c0 = row0[j];
+                let c1 = row1[j];
+                let len_le = (shard.len() as u16).to_le_bytes();
+                if c0 != 0 {
+                    let mul0 = &GF_MUL_TABLE[c0 as usize];
+                    parity0[0] ^= mul0[len_le[0] as usize];
+                    parity0[1] ^= mul0[len_le[1] as usize];
+                }
+                if c1 != 0 {
+                    let mul1 = &GF_MUL_TABLE[c1 as usize];
+                    parity1[0] ^= mul1[len_le[0] as usize];
+                    parity1[1] ^= mul1[len_le[1] as usize];
+                }
+                if !shard.is_empty() {
+                    let end = 2 + shard.len();
+                    gf_mul_add_slice_pair(&mut parity0[2..end], &mut parity1[2..end], shard, c0, c1);
+                }
+            }
+
+            out.push(RepairShard {
+                block_id,
+                k: self.k as u8,
+                r: self.r as u8,
+                repair_idx: i as u8,
+                max_shard_len: max_len as u16,
+                data: parity0,
+            });
+            out.push(RepairShard {
+                block_id,
+                k: self.k as u8,
+                r: self.r as u8,
+                repair_idx: (i + 1) as u8,
+                max_shard_len: max_len as u16,
+                data: parity1,
+            });
+            i += 2;
+        }
+
+        while i < self.r {
             let mut parity = scratch.pool.pop().unwrap_or_default();
             parity.clear();
             parity.resize(coded_len, 0);
@@ -438,6 +551,7 @@ impl CauchyFecEncoder {
                 max_shard_len: max_len as u16,
                 data: parity,
             });
+            i += 1;
         }
 
         Ok(())
@@ -903,6 +1017,19 @@ mod tests {
                     expected[i] ^= gf_mul(src[i], coeff);
                 }
                 assert_eq!(got, expected, "mismatch for len={len}, coeff={coeff}");
+            }
+            for (c0, c1) in [(0u8, 0u8), (0, 0x57), (0x57, 0), (1, 0xFF), (0x2A, 0x91)] {
+                let mut g0 = base.clone();
+                let mut g1 = base.clone();
+                gf_mul_add_slice_pair(&mut g0, &mut g1, &src, c0, c1);
+                let mut e0 = base.clone();
+                let mut e1 = base.clone();
+                for i in 0..len {
+                    e0[i] ^= gf_mul(src[i], c0);
+                    e1[i] ^= gf_mul(src[i], c1);
+                }
+                assert_eq!(g0, e0, "pair dst0 mismatch len={len}, c0={c0}, c1={c1}");
+                assert_eq!(g1, e1, "pair dst1 mismatch len={len}, c0={c0}, c1={c1}");
             }
         }
     }
