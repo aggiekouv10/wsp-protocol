@@ -227,7 +227,7 @@ jobs:
           java-version: "22"
 
       - name: Download native C-ABI library
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: wsp-native-${{ matrix.artifact_suffix }}
           path: target/release

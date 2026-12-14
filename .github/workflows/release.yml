@@ -243,7 +243,7 @@ jobs:
           node-version: "22"
 
       - name: Download matching native sidecar & shared library
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: raw-native-${{ matrix.label }}
           path: target/release
@@ -296,7 +296,7 @@ jobs:
       attestations: write
     steps:
       - name: Download packaged release artifacts only
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: all-artifacts
