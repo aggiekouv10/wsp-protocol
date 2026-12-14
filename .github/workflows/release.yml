@@ -82,7 +82,7 @@ jobs:
           fi
 
       - name: Upload raw native binaries for browser bundling
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: raw-native-${{ matrix.label }}
           path: |
@@ -91,7 +91,7 @@ jobs:
           retention-days: 1
 
       - name: Upload native release archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-native-${{ matrix.label }}
           path: release-assets/*
@@ -144,7 +144,7 @@ jobs:
         run: dotnet pack sdk/csharp/Wsp.Sdk.csproj -c Release -o release-assets
 
       - name: Upload packaged SDK artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-sdks
           path: release-assets/*
@@ -279,7 +279,7 @@ jobs:
           fi
 
       - name: Upload browser release archive
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-browser-${{ matrix.label }}
           path: release-assets/*
