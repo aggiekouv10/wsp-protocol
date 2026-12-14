@@ -873,8 +873,13 @@
         if (!target) return;
         if (api && typeof api.openInActiveTab === 'function') {
           api.openInActiveTab(target);
-        } else if (target.startsWith('http')) {
-          window.location.href = target;
+        } else {
+          try {
+            const parsed = new URL(target);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+              window.location.href = parsed.href;
+            }
+          } catch {}
         }
       }
 

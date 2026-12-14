@@ -1803,7 +1803,7 @@ async function runSmokeTest() {
     const tab3 = createTab(win1, { url: 'https://example.com', container: 'pq-vault', activate: true });
     await new Promise((r) => setTimeout(r, 800));
     const tab3Obj = win1.tabs.find((t) => t.id === tab3.id);
-    assert(tab3Obj && tab3Obj.url.startsWith('https://example.com'), 'tab3 navigated to https://example.com');
+    assert(tab3Obj && new URL(tab3Obj.url).hostname === 'example.com', 'tab3 navigated to https://example.com');
 
     hibernateTab(tab3.id);
     assert(tab3Obj.hibernated === true && tab3Obj.view === null, 'tab3 hibernated and view destroyed');

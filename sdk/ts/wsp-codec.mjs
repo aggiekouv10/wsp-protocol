@@ -494,7 +494,11 @@ export function base64Decode(str) {
   if (typeof str !== "string") {
     throw new WspError(ErrorCode.INVALID_FRAME, "base64 input must be string");
   }
-  const norm = str.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  let end = str.length;
+  while (end > 0 && str.charCodeAt(end - 1) === 61) {
+    end -= 1;
+  }
+  const norm = str.slice(0, end).replace(/\+/g, "-").replace(/\//g, "_");
   return base64UrlDecode(norm);
 }
 
@@ -4935,7 +4939,12 @@ export class WspBrowserClient {
       throw new WspError(ErrorCode.UNAUTHORIZED, "authentication token is required");
     }
     this.close();
-    const cleanBase = String(baseUrl).replace(/\/+$/, "");
+    const rawBase = String(baseUrl);
+    let baseEnd = rawBase.length;
+    while (baseEnd > 0 && rawBase.charCodeAt(baseEnd - 1) === 47) {
+      baseEnd -= 1;
+    }
+    const cleanBase = rawBase.slice(0, baseEnd);
     const resp = await this._fetchImpl(`${cleanBase}/v1/auth`, {
       method: "GET",
       headers: { authorization: `Bearer ${token}` },

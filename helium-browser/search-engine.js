@@ -1639,7 +1639,10 @@ class WspSearchEngine {
     }
     try {
       const parsed = new URL(href);
-      if (parsed.hostname.endsWith('duckduckgo.com') && parsed.pathname.startsWith('/l/')) {
+      if (
+        (parsed.hostname === 'duckduckgo.com' || parsed.hostname.endsWith('.duckduckgo.com')) &&
+        parsed.pathname.startsWith('/l/')
+      ) {
         const uddg = parsed.searchParams.get('uddg');
         if (uddg && /^https?:\/\//i.test(uddg)) {
           return uddg;
