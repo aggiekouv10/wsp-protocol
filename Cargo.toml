@@ -43,7 +43,7 @@ bytes = "1"
 clap = { version = "4", features = ["derive"] }
 fips204 = "0.4"
 futures-util = "0.3"
-h3 = { version = "0.0.8", features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"] }
+h3 = { version = "0.0.9", features = ["i-implement-a-third-party-backend-and-opt-into-breaking-changes"] }
 hex = "0.4"
 http = "1"
 hyper = { version = "1", features = ["http1", "server"] }
