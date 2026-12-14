@@ -10,7 +10,7 @@ description = "WSP-TP: Post-Quantum, Erasure-Coded, GDVC Congestion-Controlled U
 wsp-varint = { path = "../wsp-varint" }
 wsp-sec = { path = "../wsp-sec" }
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "prebuilt-nasm"] }
-fips204 = "0.4"
+fips204 = "0.5"
 ring = "0.17"
 sha2 = "0.10"
 rand = "0.8"
